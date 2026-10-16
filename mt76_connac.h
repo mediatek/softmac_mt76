@@ -309,6 +309,181 @@ static inline u8 mt76_connac_chan_bw(struct cfg80211_chan_def *chandef)
 	return width_to_bw[chandef->width];
 }
 
+static inline u8 mt76_connac_ch_band(struct cfg80211_chan_def *chandef)
+{
+	static const u8 ch_band[] = {
+		[NL80211_BAND_2GHZ] = 0,
+		[NL80211_BAND_5GHZ] = 1,
+		[NL80211_BAND_6GHZ] = 2,
+	};
+
+	if (!chandef->chan || chandef->chan->band >= ARRAY_SIZE(ch_band))
+		return 0;
+
+	return ch_band[chandef->chan->band];
+}
+
+static inline u8 mt76_connac_rlm_ch_band(struct cfg80211_chan_def *chandef)
+{
+	return mt76_connac_ch_band(chandef) + 1;
+}
+
+enum tm_bw {
+	TM_CBW_20MHZ,
+	TM_CBW_40MHZ,
+	TM_CBW_80MHZ,
+	TM_CBW_10MHZ,
+	TM_CBW_5MHZ,
+	TM_CBW_160MHZ,
+	TM_CBW_8080MHZ,
+	TM_CBW_320MHZ = 12,
+};
+
+static inline u8 mt76_connac_tm_bw(enum nl80211_chan_width width)
+{
+	static const u8 width_to_bw[] = {
+		[NL80211_CHAN_WIDTH_20_NOHT] = TM_CBW_20MHZ,
+		[NL80211_CHAN_WIDTH_20] = TM_CBW_20MHZ,
+		[NL80211_CHAN_WIDTH_40] = TM_CBW_40MHZ,
+		[NL80211_CHAN_WIDTH_80] = TM_CBW_80MHZ,
+		[NL80211_CHAN_WIDTH_80P80] = TM_CBW_8080MHZ,
+		[NL80211_CHAN_WIDTH_160] = TM_CBW_160MHZ,
+		[NL80211_CHAN_WIDTH_5] = TM_CBW_5MHZ,
+		[NL80211_CHAN_WIDTH_10] = TM_CBW_10MHZ,
+		[NL80211_CHAN_WIDTH_320] = TM_CBW_320MHZ,
+	};
+
+	if (width >= ARRAY_SIZE(width_to_bw))
+		return 0;
+
+	return width_to_bw[width];
+}
+
+enum bf_bw {
+	BF_CDBW_20MHZ,
+	BF_CDBW_40MHZ,
+	BF_CDBW_80MHZ,
+	BF_CDBW_160MHZ,
+	BF_CDBW_320MHZ,
+	BF_CDBW_10MHZ = BF_CDBW_320MHZ,
+	BF_CDBW_5MHZ,
+	BF_CDBW_8080MHZ,
+};
+
+static inline u8 mt76_connac_tm_bf_bw(enum nl80211_chan_width width)
+{
+	static const u8 width_to_bw[] = {
+		[NL80211_CHAN_WIDTH_20_NOHT] = BF_CDBW_20MHZ,
+		[NL80211_CHAN_WIDTH_20] = BF_CDBW_20MHZ,
+		[NL80211_CHAN_WIDTH_40] = BF_CDBW_40MHZ,
+		[NL80211_CHAN_WIDTH_80] = BF_CDBW_80MHZ,
+		[NL80211_CHAN_WIDTH_80P80] = BF_CDBW_8080MHZ,
+		[NL80211_CHAN_WIDTH_160] = BF_CDBW_160MHZ,
+		[NL80211_CHAN_WIDTH_5] = BF_CDBW_5MHZ,
+		[NL80211_CHAN_WIDTH_10] = BF_CDBW_10MHZ,
+		[NL80211_CHAN_WIDTH_320] = BF_CDBW_320MHZ,
+	};
+
+	if (width >= ARRAY_SIZE(width_to_bw))
+		return 0;
+
+	return width_to_bw[width];
+}
+
+enum icap_bw {
+	ICAP_BW_20MHZ,
+	ICAP_BW_40MHZ,
+	ICAP_BW_80MHZ,
+	ICAP_BW_8080MHZ,
+	ICAP_BW_160MHZ,
+	ICAP_BW_320MHZ,
+};
+
+static inline u8 mt76_connac_tm_icap_bw(enum nl80211_chan_width width)
+{
+	static const u8 width_to_bw[] = {
+		[NL80211_CHAN_WIDTH_20_NOHT] = ICAP_BW_20MHZ,
+		[NL80211_CHAN_WIDTH_20] = ICAP_BW_20MHZ,
+		[NL80211_CHAN_WIDTH_40] = ICAP_BW_40MHZ,
+		[NL80211_CHAN_WIDTH_80] = ICAP_BW_80MHZ,
+		[NL80211_CHAN_WIDTH_80P80] = ICAP_BW_8080MHZ,
+		[NL80211_CHAN_WIDTH_160] = ICAP_BW_160MHZ,
+		[NL80211_CHAN_WIDTH_320] = ICAP_BW_320MHZ,
+	};
+
+	if (width >= ARRAY_SIZE(width_to_bw))
+		return 0;
+
+	return width_to_bw[width];
+}
+
+enum tm_phy_mode {
+	TM_PHY_MODE_CCK,
+	TM_PHY_MODE_OFDM,
+	TM_PHY_MODE_HT,
+	TM_PHY_MODE_HT_GF,
+	TM_PHY_MODE_VHT,
+	TM_PHY_MODE_HE_SU = 8,
+	TM_PHY_MODE_HE_EXT_SU,
+	TM_PHY_MODE_HE_TB,
+	TM_PHY_MODE_HE_MU,
+	TM_PHY_MODE_EHT_SU = 13,
+	TM_PHY_MODE_EHT_MU = 15,
+	TM_PHY_MODE_EHT_TRIG,
+};
+
+static inline u8 mt76_connac_tm_phy_mode(u8 rate_mode)
+{
+	static const u8 rate_to_phy[] = {
+		[MT76_TM_TX_MODE_CCK] = TM_PHY_MODE_CCK,
+		[MT76_TM_TX_MODE_OFDM] = TM_PHY_MODE_OFDM,
+		[MT76_TM_TX_MODE_HT] = TM_PHY_MODE_HT,
+		[MT76_TM_TX_MODE_VHT] = TM_PHY_MODE_VHT,
+		[MT76_TM_TX_MODE_HE_SU] = TM_PHY_MODE_HE_SU,
+		[MT76_TM_TX_MODE_HE_EXT_SU] = TM_PHY_MODE_HE_EXT_SU,
+		[MT76_TM_TX_MODE_HE_TB] = TM_PHY_MODE_HE_TB,
+		[MT76_TM_TX_MODE_HE_MU] = TM_PHY_MODE_HE_MU,
+		[MT76_TM_TX_MODE_EHT_SU] = TM_PHY_MODE_EHT_SU,
+		[MT76_TM_TX_MODE_EHT_TRIG] = TM_PHY_MODE_EHT_TRIG,
+		[MT76_TM_TX_MODE_EHT_MU] = TM_PHY_MODE_EHT_MU,
+	};
+
+	if (rate_mode > MT76_TM_TX_MODE_MAX)
+		return 0;
+
+	return rate_to_phy[rate_mode];
+}
+
+enum bf_lm_type {
+	BF_LM_LEGACY,
+	BF_LM_HT,
+	BF_LM_VHT,
+	BF_LM_HE,
+	BF_LM_EHT,
+};
+
+static inline u8 mt76_connac_tm_bf_lm(u8 rate_mode)
+{
+	static const u8 rate_to_bf_lm[] = {
+		[MT76_TM_TX_MODE_CCK] = BF_LM_LEGACY,
+		[MT76_TM_TX_MODE_OFDM] = BF_LM_LEGACY,
+		[MT76_TM_TX_MODE_HT] = BF_LM_HT,
+		[MT76_TM_TX_MODE_VHT] = BF_LM_VHT,
+		[MT76_TM_TX_MODE_HE_SU] = BF_LM_HE,
+		[MT76_TM_TX_MODE_HE_EXT_SU] = BF_LM_HE,
+		[MT76_TM_TX_MODE_HE_TB] = BF_LM_HE,
+		[MT76_TM_TX_MODE_HE_MU] = BF_LM_HE,
+		[MT76_TM_TX_MODE_EHT_SU] = BF_LM_EHT,
+		[MT76_TM_TX_MODE_EHT_TRIG] = BF_LM_EHT,
+		[MT76_TM_TX_MODE_EHT_MU] = BF_LM_EHT,
+	};
+
+	if (rate_mode > MT76_TM_TX_MODE_MAX)
+		return 0;
+
+	return rate_to_bf_lm[rate_mode];
+}
+
 static inline u8 mt76_connac_lmac_mapping(u8 ac)
 {
 	/* LMAC uses the reverse order of mac80211 AC indexes */

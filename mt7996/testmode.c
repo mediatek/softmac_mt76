@@ -59,69 +59,24 @@ static void mt7996_tm_ipi_work(struct work_struct *work);
 static int mt7996_tm_txbf_apply_tx(struct mt7996_phy *phy, u16 wlan_idx,
 				   bool ebf, bool ibf, bool phase_cal);
 
-static u32 mt7996_tm_bw_mapping(enum nl80211_chan_width width, enum bw_mapping_method method)
+static inline u8 mt7996_tm_fw_bw(enum nl80211_chan_width width)
 {
-	static const u32 width_to_bw[][NUM_BW_MAP] = {
-		[NL80211_CHAN_WIDTH_40] = {FW_CDBW_40MHZ, TM_CBW_40MHZ, BF_CDBW_40MHZ,
-					   FIRST_CONTROL_CHAN_BITMAP_BW40, ICAP_BW_40MHZ},
-		[NL80211_CHAN_WIDTH_80] = {FW_CDBW_80MHZ, TM_CBW_80MHZ, BF_CDBW_80MHZ,
-					   FIRST_CONTROL_CHAN_BITMAP_BW80, ICAP_BW_80MHZ},
-		[NL80211_CHAN_WIDTH_80P80] = {FW_CDBW_8080MHZ, TM_CBW_8080MHZ, BF_CDBW_8080MHZ,
-					      0x0, ICAP_BW_8080MHZ},
-		[NL80211_CHAN_WIDTH_160] = {FW_CDBW_160MHZ, TM_CBW_160MHZ, BF_CDBW_160MHZ,
-					    FIRST_CONTROL_CHAN_BITMAP_BW160, ICAP_BW_160MHZ},
-		[NL80211_CHAN_WIDTH_5] = {FW_CDBW_5MHZ, TM_CBW_5MHZ, BF_CDBW_5MHZ,
-					  0x0, ICAP_BW_20MHZ},
-		[NL80211_CHAN_WIDTH_10] = {FW_CDBW_10MHZ, TM_CBW_10MHZ, BF_CDBW_10MHZ,
-					   0x0, ICAP_BW_20MHZ},
-		[NL80211_CHAN_WIDTH_20] = {FW_CDBW_20MHZ, TM_CBW_20MHZ, BF_CDBW_20MHZ,
-					   0x0, ICAP_BW_20MHZ},
-		[NL80211_CHAN_WIDTH_20_NOHT] = {FW_CDBW_20MHZ, TM_CBW_20MHZ, BF_CDBW_20MHZ,
-						0x0, ICAP_BW_20MHZ},
-		[NL80211_CHAN_WIDTH_320] = {FW_CDBW_320MHZ, TM_CBW_320MHZ, BF_CDBW_320MHZ,
-					    0x0, ICAP_BW_320MHZ},
+	static const u8 width_to_bw[] = {
+		[NL80211_CHAN_WIDTH_20_NOHT] = FW_CDBW_20MHZ,
+		[NL80211_CHAN_WIDTH_20] = FW_CDBW_20MHZ,
+		[NL80211_CHAN_WIDTH_40] = FW_CDBW_40MHZ,
+		[NL80211_CHAN_WIDTH_80] = FW_CDBW_80MHZ,
+		[NL80211_CHAN_WIDTH_80P80] = FW_CDBW_8080MHZ,
+		[NL80211_CHAN_WIDTH_160] = FW_CDBW_160MHZ,
+		[NL80211_CHAN_WIDTH_5] = FW_CDBW_5MHZ,
+		[NL80211_CHAN_WIDTH_10] = FW_CDBW_10MHZ,
+		[NL80211_CHAN_WIDTH_320] = FW_CDBW_320MHZ,
 	};
 
 	if (width >= ARRAY_SIZE(width_to_bw))
 		return 0;
 
-	return width_to_bw[width][method];
-}
-
-static u8 mt7996_tm_rate_mapping(u8 tx_rate_mode, enum rate_mapping_type type)
-{
-	static const u8 rate_to_phy[][NUM_RATE_MAP] = {
-		[MT76_TM_TX_MODE_CCK] = {TM_PHY_MODE_CCK, BF_LM_LEGACY},
-		[MT76_TM_TX_MODE_OFDM] = {TM_PHY_MODE_OFDM, BF_LM_LEGACY},
-		[MT76_TM_TX_MODE_HT] = {TM_PHY_MODE_HT, BF_LM_HT},
-		[MT76_TM_TX_MODE_VHT] = {TM_PHY_MODE_VHT, BF_LM_VHT},
-		[MT76_TM_TX_MODE_HE_SU] = {TM_PHY_MODE_HE_SU, BF_LM_HE},
-		[MT76_TM_TX_MODE_HE_EXT_SU] = {TM_PHY_MODE_HE_EXT_SU, BF_LM_HE},
-		[MT76_TM_TX_MODE_HE_TB] = {TM_PHY_MODE_HE_TB, BF_LM_HE},
-		[MT76_TM_TX_MODE_HE_MU] = {TM_PHY_MODE_HE_MU, BF_LM_HE},
-		[MT76_TM_TX_MODE_EHT_SU] = {TM_PHY_MODE_EHT_SU, BF_LM_EHT},
-		[MT76_TM_TX_MODE_EHT_TRIG] = {TM_PHY_MODE_EHT_TRIG, BF_LM_EHT},
-		[MT76_TM_TX_MODE_EHT_MU] = {TM_PHY_MODE_EHT_MU, BF_LM_EHT},
-	};
-
-	if (tx_rate_mode > MT76_TM_TX_MODE_MAX)
-		return 0;
-
-	return rate_to_phy[tx_rate_mode][type];
-}
-
-static u8 mt7996_tm_band_mapping(enum nl80211_band band)
-{
-	static const u8 ch_band[] = {
-		[NL80211_BAND_2GHZ] = 0,
-		[NL80211_BAND_5GHZ] = 1,
-		[NL80211_BAND_6GHZ] = 2,
-	};
-
-	if (band >= NUM_NL80211_BANDS)
-		return 0;
-
-	return ch_band[band];
+	return width_to_bw[width];
 }
 
 static u8 mt7996_tm_cfg_mapping(u8 type)
@@ -247,7 +202,7 @@ mt7996_tm_set_tx_length(struct mt7996_phy *phy)
 	if (td->tx_len_mode == MT76_TM_TX_LEN_MODE_TIME)
 		time = td->tx_time;
 	else
-		len = td->tx_mpdu_len;
+		len = td->tx_length;
 
 	mt7996_tm_set(dev, SET_ID(TX_LEN), len);
 	mt7996_tm_set(dev, SET_ID(TX_TIME), time);
@@ -317,9 +272,8 @@ mt7996_tm_init(struct mt7996_phy *phy, bool en)
 		mt7996_mcu_set_tx_power_ctrl(phy, POWER_CTRL(BACKOFF_POWER_LIMIT), false);
 		mt7996_tm_rf_switch_mode(dev, RF_OPER_RF_TEST);
 	} else {
-		memset(td, 0, sizeof(*td));
-		kfree(phy->mt76->lists);
-		phy->mt76->lists = NULL;
+		cancel_delayed_work_sync(&phy->ipi_work);
+		mt76_testmode_tear_down(phy->mt76);
 	}
 }
 
@@ -333,11 +287,10 @@ mt7996_tm_update_channel(struct mt7996_phy *phy)
 	struct mt7996_dev *dev = phy->dev;
 	struct mt76_testmode_data *td = &phy->mt76->test;
 	struct cfg80211_chan_def *chandef = &phy->mt76->chandef;
-	struct ieee80211_channel *chan = chandef->chan;
 	u8 dbw, width = chandef->width, pri_sel = 0;
 	int width_mhz;
 
-	if (!chan) {
+	if (!chandef->chan) {
 		mt76_err(&dev->mt76, "%s: no channel found, update failed\n", __func__);
 		return;
 	}
@@ -345,7 +298,7 @@ mt7996_tm_update_channel(struct mt7996_phy *phy)
 	mt7996_tm_set(dev, SET_ID(BAND_IDX), phy->mt76->band_idx);
 
 	/* system bw */
-	mt7996_tm_set(dev, SET_ID(CBW), mt7996_tm_bw_mapping(width, BW_MAP_NL_TO_FW));
+	mt7996_tm_set(dev, SET_ID(CBW), mt7996_tm_fw_bw(width));
 
 	if (width == NL80211_CHAN_WIDTH_80P80) {
 		width = NL80211_CHAN_WIDTH_160;
@@ -360,24 +313,26 @@ mt7996_tm_update_channel(struct mt7996_phy *phy)
 		int pkt_bw_mhz = nl80211_chan_width_to_mhz(td->tx_pkt_bw);
 
 		if (pkt_bw_mhz > width_mhz) {
-			mt76_tm_dbg(&dev->mt76, "per-packet bw cannot exceed system bw, use %d MHz instead",
+			mt76_tm_dbg(&dev->mt76,
+				    "per-packet bw cannot exceed system bw, use %d MHz instead",
 				    width_mhz);
 			td->tx_pkt_bw = width;
 		}
 		dbw = td->tx_pkt_bw;
 	}
-	mt7996_tm_set(dev, SET_ID(DBW), mt7996_tm_bw_mapping(dbw, BW_MAP_NL_TO_FW));
+	mt7996_tm_set(dev, SET_ID(DBW), mt7996_tm_fw_bw(dbw));
 
 	/* control channel selection index */
 	if (mt76_testmode_param_present(td, MT76_TM_ATTR_TX_PRI_SEL)) {
 		if (td->tx_pri_sel > width_mhz / 20 - 1) {
-			mt76_tm_dbg(&dev->mt76, "invalid primary channel selection index, use 0 instead");
+			mt76_tm_dbg(&dev->mt76,
+				    "invalid primary channel selection index, use 0 instead");
 			td->tx_pri_sel = 0;
 		}
 		pri_sel = td->tx_pri_sel;
 	}
 	mt7996_tm_set(dev, SET_ID(PRIMARY_CH), pri_sel);
-	mt7996_tm_set(dev, SET_ID(BAND), mt7996_tm_band_mapping(chan->band));
+	mt7996_tm_set(dev, SET_ID(BAND), mt76_connac_ch_band(chandef));
 
 	if (mt76_testmode_param_present(td, MT76_TM_ATTR_FAST_CAL)) {
 		switch (td->fast_cal) {
@@ -435,8 +390,7 @@ mt7996_tm_set_tx_frames(struct mt7996_phy *phy, bool en)
 	mt7996_tm_set(dev, SET_ID(PAYLOAD), td->payload_rule << 16 | td->payload);
 
 	mt7996_tm_set(dev, SET_ID(TX_COUNT), td->tx_count);
-	mt7996_tm_set(dev, SET_ID(TX_MODE),
-		      mt7996_tm_rate_mapping(td->tx_rate_mode, RATE_MODE_TO_PHY));
+	mt7996_tm_set(dev, SET_ID(TX_MODE), mt76_connac_tm_phy_mode(td->tx_rate_mode));
 	mt7996_tm_set(dev, SET_ID(TX_RATE), td->tx_rate_idx);
 
 	if (mt76_testmode_param_present(td, MT76_TM_ATTR_TX_POWER))
@@ -508,8 +462,7 @@ mt7996_tm_set_rx_frames(struct mt7996_phy *phy, bool en)
 	    td->tx_rate_mode != MT76_TM_TX_MODE_EHT_TRIG)
 		mt7996_tm_set(dev, SET_ID(RX_MU_AID), td->mu_aid);
 
-	mt7996_tm_set(dev, SET_ID(TX_MODE),
-		      mt7996_tm_rate_mapping(td->tx_rate_mode, RATE_MODE_TO_PHY));
+	mt7996_tm_set(dev, SET_ID(TX_MODE), mt76_connac_tm_phy_mode(td->tx_rate_mode));
 	mt7996_tm_set(dev, SET_ID(GI), td->tx_rate_sgi);
 	mt7996_tm_set_antenna(phy, SET_ID(TX_PATH));
 	mt7996_tm_set_antenna(phy, SET_ID(RX_PATH));
@@ -539,8 +492,7 @@ mt7996_tm_set_tx_cont(struct mt7996_phy *phy, bool en)
 	}
 
 	mt7996_tm_update_channel(phy);
-	mt7996_tm_set(dev, SET_ID(TX_MODE),
-		      mt7996_tm_rate_mapping(td->tx_rate_mode, RATE_MODE_TO_PHY));
+	mt7996_tm_set(dev, SET_ID(TX_MODE), mt76_connac_tm_phy_mode(td->tx_rate_mode));
 	mt7996_tm_set(dev, SET_ID(TX_RATE), td->tx_rate_idx);
 	/* fix payload is OFDM */
 	mt7996_tm_set(dev, SET_ID(CONT_WAVE_MODE), CONT_WAVE_MODE_OFDM);
@@ -571,7 +523,7 @@ mt7996_tm_set_tx_tone(struct mt7996_phy *phy, bool en)
 	if (mt76_testmode_param_present(td, MT76_TM_ATTR_TX_ANTENNA))
 		antenna = td->tx_antenna_mask;
 	mt7996_tm_set(dev, SET_ID(ANT_MASK), antenna);
-	mt7996_tm_set(dev, SET_ID(BAND), mt7996_tm_band_mapping(chandef->chan->band));
+	mt7996_tm_set(dev, SET_ID(BAND), mt76_connac_ch_band(chandef));
 	mt7996_tm_set(dev, SET_ID(TX_TONE_TYPE), td->tone.type);
 	mt7996_tm_set(dev, SET_ID(TX_TONE_FREQ_OFFSET), td->tone.freq_offset);
 
@@ -584,7 +536,7 @@ mt7996_tm_set_tx_tone(struct mt7996_phy *phy, bool en)
 }
 
 static int
-mt7996_tm_group_prek(struct mt7996_phy *phy, enum mt76_testmode_state state)
+mt7996_tm_group_precal(struct mt7996_phy *phy, enum mt76_testmode_state state)
 {
 	struct mt7996_dev *dev = phy->dev;
 	struct mt76_dev *mdev = &dev->mt76;
@@ -599,8 +551,8 @@ mt7996_tm_group_prek(struct mt7996_phy *phy, enum mt76_testmode_state state)
 			.op.rf.param.cal_param.band_idx = phy->mt76->band_idx,
 		},
 	};
-	u32 group_size, dpd_size, size, offs, *pre_cal;
-	u32 wait_on_prek_offset;
+	u32 group_size, offs, *pre_cal;
+	u32 wait_on_precal_offset;
 	u8 *eeprom, do_precal = 0;
 	int ret = 0;
 
@@ -611,11 +563,9 @@ mt7996_tm_group_prek(struct mt7996_phy *phy, enum mt76_testmode_state state)
 	}
 
 	eeprom = mdev->eeprom.data;
-	dev->cur_prek_offset = 0;
+	dev->precal.cur_offs = 0;
 	group_size = MT_EE_CAL_GROUP_SIZE;
-	dpd_size = MT_EE_CAL_DPD_SIZE;
-	size = group_size + dpd_size;
-	offs = MT_EE_DO_PRE_CAL;
+	offs = MT_EE_DO_PRECAL;
 
 	if (mt7996_band_phy(dev, NL80211_BAND_2GHZ))
 		do_precal |= MT_EE_WIFI_CAL_GROUP_2G;
@@ -627,30 +577,26 @@ mt7996_tm_group_prek(struct mt7996_phy *phy, enum mt76_testmode_state state)
 	/* For 7990, the flash memory layout uses the old definitions,
 	 * but the valid size follows the new one
 	 */
-	if (is_mt7990(&dev->mt76))
-		wait_on_prek_offset = PREK(GROUP_SIZE_2G_V2) + PREK(ADCDCOC_SIZE_2G) +
-				      PREK(GROUP_SIZE_ABAND_V2) + PREK(ADCDCOC_SIZE_5G);
-	else if (is_mt7992(&dev->mt76))
-		wait_on_prek_offset = PREK(GROUP_SIZE_2G) + PREK(ADCDCOC_SIZE_2G) +
-				      max(PREK(GROUP_SIZE_5G) + PREK(ADCDCOC_SIZE_5G),
-					  PREK(GROUP_SIZE_6G) + PREK(ADCDCOC_SIZE_6G));
+	if (is_mt7990(mdev))
+		wait_on_precal_offset = PRECAL(GROUP_SIZE_2G_V2) + PRECAL(ADCDCOC_SIZE_2G) +
+					PRECAL(GROUP_SIZE_ABAND_V2) + PRECAL(ADCDCOC_SIZE_5G);
+	else if (is_mt7992(mdev))
+		wait_on_precal_offset = PRECAL(GROUP_SIZE_2G) + PRECAL(ADCDCOC_SIZE_2G) +
+					max(PRECAL(GROUP_SIZE_5G) + PRECAL(ADCDCOC_SIZE_5G),
+					    PRECAL(GROUP_SIZE_6G) + PRECAL(ADCDCOC_SIZE_6G));
 	else
-		wait_on_prek_offset = group_size;
+		wait_on_precal_offset = group_size;
 
 	switch (state) {
-	case MT76_TM_STATE_GROUP_PREK:
-		if (!dev->cal.data) {
-			dev->cal.data = devm_kzalloc(mdev->dev, size, GFP_KERNEL);
-			if (!dev->cal.data)
-				return -ENOMEM;
-
-			dev->cal.size = size;
-		}
+	case MT76_TM_STATE_GROUP_PRECAL:
+		ret = mt76_eeprom_precal_alloc(mdev);
+		if (ret)
+			return ret;
 
 		ret = mt76_mcu_send_msg(&dev->mt76, MCU_WM_UNI_CMD(TESTMODE_CTRL), &req,
 					sizeof(req), false);
 		wait_event_timeout(mdev->mcu.wait,
-				   dev->cur_prek_offset == wait_on_prek_offset,
+				   dev->precal.cur_offs == wait_on_precal_offset,
 				   30 * HZ);
 
 		if (ret)
@@ -659,10 +605,10 @@ mt7996_tm_group_prek(struct mt7996_phy *phy, enum mt76_testmode_state state)
 		else
 			eeprom[offs] |= do_precal;
 		break;
-	case MT76_TM_STATE_GROUP_PREK_CLEAN:
-		pre_cal = (u32 *)dev->cal.data;
+	case MT76_TM_STATE_GROUP_PRECAL_CLEAN:
+		pre_cal = (u32 *)mdev->cal.data;
 		if (!pre_cal)
-			return ret;
+			return 0;
 		memset(pre_cal, 0, group_size);
 		eeprom[offs] &= ~MT_EE_WIFI_CAL_GROUP;
 		break;
@@ -674,9 +620,9 @@ mt7996_tm_group_prek(struct mt7996_phy *phy, enum mt76_testmode_state state)
 }
 
 static int
-mt7996_tm_dpd_prek_send_req(struct mt7996_phy *phy, struct mt7996_tm_req *req,
-			    const struct ieee80211_channel *chan_list, u32 channel_size,
-			    enum nl80211_chan_width width, u32 func_data)
+mt7996_tm_dpd_precal_send_req(struct mt7996_phy *phy, struct mt7996_tm_req *req,
+			      const struct ieee80211_channel *chan_list, u32 channel_size,
+			      enum nl80211_chan_width width, u32 func_data)
 {
 	struct mt7996_dev *dev = phy->dev;
 	struct mt76_phy *mphy = phy->mt76;
@@ -727,7 +673,7 @@ out:
 }
 
 static int
-mt7996_tm_dpd_prek(struct mt7996_phy *phy, enum mt76_testmode_state state)
+mt7996_tm_dpd_precal(struct mt7996_phy *phy, enum mt76_testmode_state state)
 {
 	struct mt7996_dev *dev = phy->dev;
 	struct mt76_dev *mdev = &dev->mt76;
@@ -742,8 +688,8 @@ mt7996_tm_dpd_prek(struct mt7996_phy *phy, enum mt76_testmode_state state)
 			.op.rf.param.cal_param.band_idx = mphy->band_idx,
 		},
 	};
-	u32 group_size, dpd_size, size, offs, *pre_cal;
-	u32 func_data, wait_on_prek_offset = 0;
+	u32 group_size, dpd_size, offs, *pre_cal;
+	u32 func_data, wait_on_precal_offset = 0;
 	u8 do_precal, *eeprom;
 	int ret = 0;
 
@@ -754,105 +700,102 @@ mt7996_tm_dpd_prek(struct mt7996_phy *phy, enum mt76_testmode_state state)
 	}
 
 	eeprom = mdev->eeprom.data;
-	dev->cur_prek_offset = 0;
+	dev->precal.cur_offs = 0;
 	group_size = MT_EE_CAL_GROUP_SIZE;
 	dpd_size = MT_EE_CAL_DPD_SIZE;
-	size = group_size + dpd_size;
-	offs = MT_EE_DO_PRE_CAL;
+	offs = MT_EE_DO_PRECAL;
 
-	if (!dev->cal.data && state < MT76_TM_STATE_DPD_CLEAN) {
-		dev->cal.data = devm_kzalloc(mdev->dev, size, GFP_KERNEL);
-		if (!dev->cal.data)
-			return -ENOMEM;
-
-		dev->cal.size = size;
+	if (state < MT76_TM_STATE_DPD_CLEAN) {
+		ret = mt76_eeprom_precal_alloc(mdev);
+		if (ret)
+			return ret;
 	}
 
 	switch (state) {
 	case MT76_TM_STATE_DPD_2G:
-		ret = mt7996_tm_dpd_prek_send_req(phy, &req, dpd_2g_ch_list_bw20,
-						  DPD_CH_NUM(BW20_2G),
-						  NL80211_CHAN_WIDTH_20, RF_DPD_FLAT_CAL);
-		wait_on_prek_offset += DPD_CH_NUM(BW20_2G) * DPD_PER_CH_BW20_SIZE;
-		wait_event_timeout(mdev->mcu.wait, dev->cur_prek_offset == wait_on_prek_offset,
+		ret = mt7996_tm_dpd_precal_send_req(phy, &req, dpd_2g_ch_list_bw20,
+						    DPD_CH_NUM(BW20_2G), NL80211_CHAN_WIDTH_20,
+						    RF_DPD_FLAT_CAL);
+		wait_on_precal_offset += DPD_CH_NUM(BW20_2G) * DPD_PER_CH_BW20_SIZE;
+		wait_event_timeout(mdev->mcu.wait, dev->precal.cur_offs == wait_on_precal_offset,
 				   30 * HZ);
 
 		do_precal = MT_EE_WIFI_CAL_DPD_2G;
 		break;
 	case MT76_TM_STATE_DPD_5G:
 		/* 5g channel bw20 calibration */
-		ret = mt7996_tm_dpd_prek_send_req(phy, &req, mphy->sband_5g.sband.channels,
-						  mphy->sband_5g.sband.n_channels,
-						  NL80211_CHAN_WIDTH_20, RF_DPD_FLAT_5G_CAL);
+		ret = mt7996_tm_dpd_precal_send_req(phy, &req, mphy->sband_5g.sband.channels,
+						    mphy->sband_5g.sband.n_channels,
+						    NL80211_CHAN_WIDTH_20, RF_DPD_FLAT_5G_CAL);
 		if (ret)
 			return ret;
-		wait_on_prek_offset += DPD_CH_NUM(BW20_5G) * DPD_PER_CH_BW20_SIZE;
-		wait_event_timeout(mdev->mcu.wait, dev->cur_prek_offset == wait_on_prek_offset,
+		wait_on_precal_offset += DPD_CH_NUM(BW20_5G) * DPD_PER_CH_BW20_SIZE;
+		wait_event_timeout(mdev->mcu.wait, dev->precal.cur_offs == wait_on_precal_offset,
 				   30 * HZ);
 
 		/* griffin does not support mem dpd cal */
-		func_data = PREK(DPD_MEM_SIZE) ? RF_DPD_FLAT_5G_MEM_CAL : RF_DPD_FLAT_5G_CAL;
+		func_data = PRECAL(DPD_MEM_SIZE) ? RF_DPD_FLAT_5G_MEM_CAL : RF_DPD_FLAT_5G_CAL;
 
 		/* 5g channel bw80 calibration */
-		ret = mt7996_tm_dpd_prek_send_req(phy, &req, dpd_5g_ch_list_bw80,
-						  DPD_CH_NUM(BW80_5G),
-						  NL80211_CHAN_WIDTH_80, func_data);
+		ret = mt7996_tm_dpd_precal_send_req(phy, &req, dpd_5g_ch_list_bw80,
+						    DPD_CH_NUM(BW80_5G), NL80211_CHAN_WIDTH_80,
+						    func_data);
 		if (ret)
 			return ret;
-		wait_on_prek_offset += DPD_CH_NUM(BW80_5G) * DPD_PER_CH_GT_BW20_SIZE;
-		wait_event_timeout(mdev->mcu.wait, dev->cur_prek_offset == wait_on_prek_offset,
+		wait_on_precal_offset += DPD_CH_NUM(BW80_5G) * DPD_PER_CH_GT_BW20_SIZE;
+		wait_event_timeout(mdev->mcu.wait, dev->precal.cur_offs == wait_on_precal_offset,
 				   30 * HZ);
 
 		/* 5g channel bw160 calibration */
-		ret = mt7996_tm_dpd_prek_send_req(phy, &req, dpd_5g_ch_list_bw160,
-						  DPD_CH_NUM(BW160_5G),
-						  NL80211_CHAN_WIDTH_160, func_data);
-		wait_on_prek_offset += DPD_CH_NUM(BW160_5G) * DPD_PER_CH_GT_BW20_SIZE;
-		wait_event_timeout(mdev->mcu.wait, dev->cur_prek_offset == wait_on_prek_offset,
+		ret = mt7996_tm_dpd_precal_send_req(phy, &req, dpd_5g_ch_list_bw160,
+						    DPD_CH_NUM(BW160_5G), NL80211_CHAN_WIDTH_160,
+						    func_data);
+		wait_on_precal_offset += DPD_CH_NUM(BW160_5G) * DPD_PER_CH_GT_BW20_SIZE;
+		wait_event_timeout(mdev->mcu.wait, dev->precal.cur_offs == wait_on_precal_offset,
 				   30 * HZ);
 
 		do_precal = MT_EE_WIFI_CAL_DPD_5G;
 		break;
 	case MT76_TM_STATE_DPD_6G:
 		/* 6g channel bw20 calibration */
-		ret = mt7996_tm_dpd_prek_send_req(phy, &req, mphy->sband_6g.sband.channels,
-						  mphy->sband_6g.sband.n_channels,
-						  NL80211_CHAN_WIDTH_20, RF_DPD_FLAT_6G_CAL);
+		ret = mt7996_tm_dpd_precal_send_req(phy, &req, mphy->sband_6g.sband.channels,
+						    mphy->sband_6g.sband.n_channels,
+						    NL80211_CHAN_WIDTH_20, RF_DPD_FLAT_6G_CAL);
 		if (ret)
 			return ret;
-		wait_on_prek_offset += DPD_CH_NUM(BW20_6G) * DPD_PER_CH_BW20_SIZE;
-		wait_event_timeout(mdev->mcu.wait, dev->cur_prek_offset == wait_on_prek_offset,
+		wait_on_precal_offset += DPD_CH_NUM(BW20_6G) * DPD_PER_CH_BW20_SIZE;
+		wait_event_timeout(mdev->mcu.wait, dev->precal.cur_offs == wait_on_precal_offset,
 				   30 * HZ);
 
 		/* griffin does not support mem dpd cal */
-		func_data = PREK(DPD_MEM_SIZE) ? RF_DPD_FLAT_6G_MEM_CAL : RF_DPD_FLAT_6G_CAL;
+		func_data = PRECAL(DPD_MEM_SIZE) ? RF_DPD_FLAT_6G_MEM_CAL : RF_DPD_FLAT_6G_CAL;
 
 		/* 6g channel bw80 calibration */
-		ret = mt7996_tm_dpd_prek_send_req(phy, &req, dpd_6g_ch_list_bw80,
-						  DPD_CH_NUM(BW80_6G),
-						  NL80211_CHAN_WIDTH_80, func_data);
+		ret = mt7996_tm_dpd_precal_send_req(phy, &req, dpd_6g_ch_list_bw80,
+						    DPD_CH_NUM(BW80_6G), NL80211_CHAN_WIDTH_80,
+						    func_data);
 		if (ret)
 			return ret;
-		wait_on_prek_offset += DPD_CH_NUM(BW80_6G) * DPD_PER_CH_GT_BW20_SIZE;
-		wait_event_timeout(mdev->mcu.wait, dev->cur_prek_offset == wait_on_prek_offset,
+		wait_on_precal_offset += DPD_CH_NUM(BW80_6G) * DPD_PER_CH_GT_BW20_SIZE;
+		wait_event_timeout(mdev->mcu.wait, dev->precal.cur_offs == wait_on_precal_offset,
 				   30 * HZ);
 
 		/* 6g channel bw160 calibration */
-		ret = mt7996_tm_dpd_prek_send_req(phy, &req, dpd_6g_ch_list_bw160,
-						  DPD_CH_NUM(BW160_6G),
-						  NL80211_CHAN_WIDTH_160, func_data);
+		ret = mt7996_tm_dpd_precal_send_req(phy, &req, dpd_6g_ch_list_bw160,
+						    DPD_CH_NUM(BW160_6G), NL80211_CHAN_WIDTH_160,
+						    func_data);
 		if (ret)
 			return ret;
-		wait_on_prek_offset += DPD_CH_NUM(BW160_6G) * DPD_PER_CH_GT_BW20_SIZE;
-		wait_event_timeout(mdev->mcu.wait, dev->cur_prek_offset == wait_on_prek_offset,
+		wait_on_precal_offset += DPD_CH_NUM(BW160_6G) * DPD_PER_CH_GT_BW20_SIZE;
+		wait_event_timeout(mdev->mcu.wait, dev->precal.cur_offs == wait_on_precal_offset,
 				   30 * HZ);
 
 		/* 6g channel bw320 calibration */
-		ret = mt7996_tm_dpd_prek_send_req(phy, &req, dpd_6g_ch_list_bw320,
-						  DPD_CH_NUM(BW320_6G),
-						  NL80211_CHAN_WIDTH_320, func_data);
-		wait_on_prek_offset += DPD_CH_NUM(BW320_6G) * DPD_PER_CH_GT_BW20_SIZE;
-		wait_event_timeout(mdev->mcu.wait, dev->cur_prek_offset == wait_on_prek_offset,
+		ret = mt7996_tm_dpd_precal_send_req(phy, &req, dpd_6g_ch_list_bw320,
+						    DPD_CH_NUM(BW320_6G), NL80211_CHAN_WIDTH_320,
+						    func_data);
+		wait_on_precal_offset += DPD_CH_NUM(BW320_6G) * DPD_PER_CH_GT_BW20_SIZE;
+		wait_event_timeout(mdev->mcu.wait, dev->precal.cur_offs == wait_on_precal_offset,
 				   30 * HZ);
 
 		do_precal = MT_EE_WIFI_CAL_DPD_6G;
@@ -860,7 +803,7 @@ mt7996_tm_dpd_prek(struct mt7996_phy *phy, enum mt76_testmode_state state)
 	case MT76_TM_STATE_DPD_CLEAN:
 		pre_cal = (u32 *)dev->cal.data;
 		if (!pre_cal)
-			return ret;
+			return 0;
 		memset(pre_cal + (group_size / sizeof(u32)), 0, dpd_size);
 		do_precal = MT_EE_WIFI_CAL_DPD;
 		eeprom[offs] &= ~do_precal;
@@ -873,113 +816,6 @@ mt7996_tm_dpd_prek(struct mt7996_phy *phy, enum mt76_testmode_state state)
 		eeprom[offs] |= do_precal;
 
 	return ret;
-}
-
-static int
-mt7996_tm_dump_precal(struct mt76_phy *mphy, struct sk_buff *msg, int flag, int type)
-{
-#define DPD_PER_CHAN_SIZE_MASK		GENMASK(31, 30)
-#define DPD_2G_RATIO_MASK		GENMASK(29, 20)
-#define DPD_5G_RATIO_MASK		GENMASK(19, 10)
-#define DPD_6G_RATIO_MASK		GENMASK(9, 0)
-	struct mt7996_phy *phy = mphy->priv;
-	struct mt7996_dev *dev = phy->dev;
-	u32 i, group_size, dpd_size, total_size, size, dpd_info = 0;
-	u32 dpd_size_2g, dpd_size_5g, dpd_size_6g;
-	u32 base, offs, transmit_size = 1000;
-	u8 *pre_cal, *eeprom;
-	void *precal;
-	enum prek_ops {
-		PREK_GET_INFO,
-		PREK_SYNC_ALL,
-		PREK_SYNC_GROUP,
-		PREK_SYNC_DPD_2G,
-		PREK_SYNC_DPD_5G,
-		PREK_SYNC_DPD_6G,
-		PREK_CLEAN_GROUP,
-		PREK_CLEAN_DPD,
-	};
-
-	if (!dev->cal.data) {
-		mt76_err(&dev->mt76, "%s: no pre-cal found\n", __func__);
-		return 0;
-	}
-
-	group_size = MT_EE_CAL_GROUP_SIZE;
-	dpd_size = MT_EE_CAL_DPD_SIZE;
-	total_size = group_size + dpd_size;
-	pre_cal = dev->cal.data;
-	eeprom = dev->mt76.eeprom.data;
-	offs = MT_EE_DO_PRE_CAL;
-
-	dpd_size_2g = MT_EE_CAL_DPD_SIZE_2G;
-	dpd_size_5g = MT_EE_CAL_DPD_SIZE_5G;
-	dpd_size_6g = MT_EE_CAL_DPD_SIZE_6G;
-
-	switch (type) {
-	case PREK_SYNC_ALL:
-		base = 0;
-		size = total_size;
-		break;
-	case PREK_SYNC_GROUP:
-		base = 0;
-		size = group_size;
-		break;
-	case PREK_SYNC_DPD_2G:
-		base = group_size;
-		size = dpd_size_2g;
-		break;
-	case PREK_SYNC_DPD_5G:
-		base = group_size + dpd_size_2g;
-		size = dpd_size_5g;
-		break;
-	case PREK_SYNC_DPD_6G:
-		base = group_size + dpd_size_2g + dpd_size_5g;
-		size = dpd_size_6g;
-		break;
-	case PREK_GET_INFO:
-		break;
-	default:
-		return 0;
-	}
-
-	if (!flag) {
-		if (eeprom[offs] & MT_EE_WIFI_CAL_DPD) {
-			dpd_info |= u32_encode_bits(1, DPD_PER_CHAN_SIZE_MASK) |
-				    u32_encode_bits(dpd_size_2g / MT_EE_CAL_UNIT,
-						    DPD_2G_RATIO_MASK) |
-				    u32_encode_bits(dpd_size_5g / MT_EE_CAL_UNIT,
-						    DPD_5G_RATIO_MASK) |
-				    u32_encode_bits(dpd_size_6g / MT_EE_CAL_UNIT,
-						    DPD_6G_RATIO_MASK);
-		}
-		dev->cur_prek_offset = 0;
-		precal = nla_nest_start(msg, MT76_TM_ATTR_PRECAL_INFO);
-		if (!precal)
-			return -ENOMEM;
-		nla_put_u32(msg, 0, group_size);
-		nla_put_u32(msg, 1, dpd_size);
-		nla_put_u32(msg, 2, dpd_info);
-		nla_put_u32(msg, 3, transmit_size);
-		nla_put_u32(msg, 4, eeprom[offs]);
-		nla_nest_end(msg, precal);
-	} else {
-		precal = nla_nest_start(msg, MT76_TM_ATTR_PRECAL);
-		if (!precal)
-			return -ENOMEM;
-
-		transmit_size = (dev->cur_prek_offset + transmit_size < size) ?
-				transmit_size : (size - dev->cur_prek_offset);
-		for (i = 0; i < transmit_size; i++) {
-			if (nla_put_u8(msg, i, pre_cal[base + dev->cur_prek_offset + i]))
-				return -ENOMEM;
-		}
-		dev->cur_prek_offset += transmit_size;
-
-		nla_nest_end(msg, precal);
-	}
-
-	return 0;
 }
 
 static int
@@ -1008,7 +844,7 @@ mt7996_tm_rx_gain_cal(struct mt7996_phy *phy, enum mt76_testmode_state state)
 		return -EOPNOTSUPP;
 	}
 
-	dev->cur_prek_offset = 0;
+	dev->precal.cur_offs = 0;
 	size = MT_EE_CAL_RX_GAIN_SIZE;
 
 	switch (state) {
@@ -1021,7 +857,7 @@ mt7996_tm_rx_gain_cal(struct mt7996_phy *phy, enum mt76_testmode_state state)
 			return ret;
 		}
 
-		wait_event_timeout(dev->mt76.mcu.wait, dev->cur_prek_offset == size, 30 * HZ);
+		wait_event_timeout(dev->mt76.mcu.wait, dev->precal.cur_offs == size, 30 * HZ);
 		break;
 	case MT76_TM_STATE_RX_GAIN_CAL_DUMP:
 		cal = (u32 *)eeprom;
@@ -1048,10 +884,9 @@ mt7996_tm_rx_gain_cal(struct mt7996_phy *phy, enum mt76_testmode_state state)
 static void
 mt7996_tm_re_cal_event(struct mt7996_dev *dev, struct mt7996_tm_rf_test_data *data, u32 len)
 {
-	u32 base, cal_idx, cal_type;
-	u8 *cal = dev->cal.data;
+	u32 base, cal_type;
+	u8 *cal = dev->mt76.cal.data;
 
-	cal_idx = le32_to_cpu(data->cal_idx);
 	cal_type = le32_to_cpu(data->cal_type);
 
 	switch (cal_type) {
@@ -1080,8 +915,14 @@ mt7996_tm_re_cal_event(struct mt7996_dev *dev, struct mt7996_tm_rf_test_data *da
 		return;
 	}
 
-	memcpy(cal + base + dev->cur_prek_offset, data->cal_data, len);
-	dev->cur_prek_offset += len;
+	if (base + dev->precal.cur_offs + len > dev->mt76.cal.size) {
+		dev_err(dev->mt76.dev, "%s: length out of bound %d\n",
+			__func__, len);
+		return;
+	}
+
+	memcpy(cal + base + dev->precal.cur_offs, data->cal_data, len);
+	dev->precal.cur_offs += len;
 	wake_up(&dev->mt76.mcu.wait);
 }
 
@@ -1107,40 +948,6 @@ void mt7996_tm_rf_test_event(struct mt7996_dev *dev, struct sk_buff *skb)
 	default:
 		break;
 	}
-}
-
-static u8
-mt7996_tm_get_center_chan(struct mt7996_phy *phy, struct cfg80211_chan_def *chandef)
-{
-	struct mt76_phy *mphy = phy->mt76;
-	const struct ieee80211_channel *chan = mphy->sband_5g.sband.channels;
-	u32 bitmap, i, offset, width_mhz, size = mphy->sband_5g.sband.n_channels;
-	u16 first_control = 0, control_chan = chandef->chan->hw_value;
-	bool not_first;
-
-	bitmap = mt7996_tm_bw_mapping(chandef->width, BW_MAP_NL_TO_CONTROL_BITMAP_5G);
-	if (!bitmap)
-		return control_chan;
-
-	width_mhz = nl80211_chan_width_to_mhz(chandef->width);
-	offset = width_mhz / 10 - 2;
-
-	for (i = 0; i < size; i++) {
-		not_first = (chandef->width != NL80211_CHAN_WIDTH_160) ?
-			    (i % bitmap) : (i >= 32) || !((1 << i) & bitmap);
-		if (not_first)
-			continue;
-
-		if (control_chan >= chan[i].hw_value)
-			first_control = chan[i].hw_value;
-		else
-			break;
-	}
-
-	if (first_control == 0)
-		return control_chan;
-
-	return first_control + offset;
 }
 
 static int
@@ -1173,7 +980,7 @@ mt7996_tm_set_offchan(struct mt7996_phy *phy)
 		td->offchan_bw = NL80211_CHAN_WIDTH_20;
 	chandef.width = td->offchan_bw;
 	if (!mt76_testmode_param_present(td, MT76_TM_ATTR_OFF_CH_SCAN_CENTER_CH))
-		td->offchan_center_ch = mt7996_tm_get_center_chan(phy, &chandef);
+		td->offchan_center_ch = mt76_testmode_get_offchan_center(&chandef);
 	chandef.center_freq1 = ieee80211_channel_to_frequency(td->offchan_center_ch,
 							      NL80211_BAND_5GHZ);
 	if (!cfg80211_chandef_valid(&chandef)) {
@@ -1372,7 +1179,7 @@ mt7996_tm_txbf_init(struct mt7996_phy *phy, u16 *val)
 		return 0;
 	}
 
-	if (!dev->test.txbf_phase_cal) {
+	if (!dev->mt76.txbf_phase_cal) {
 		phase_cal = devm_kzalloc(dev->mt76.dev,
 					 sizeof(struct mt7996_txbf_phase) *
 					 MAX_PHASE_GROUP_NUM,
@@ -1380,10 +1187,10 @@ mt7996_tm_txbf_init(struct mt7996_phy *phy, u16 *val)
 		if (!phase_cal)
 			return -ENOMEM;
 
-		dev->test.txbf_phase_cal = phase_cal;
+		dev->mt76.txbf_phase_cal = phase_cal;
 	}
 
-	if (!dev->test.txbf_pfmu_data) {
+	if (!td->txbf.pfmu_data) {
 		/* allocate max size for 5x5 pfmu data */
 		pfmu_data = devm_kzalloc(dev->mt76.dev,
 					 MT7996_TXBF_PFMU_DATA_LEN_5X5,
@@ -1391,16 +1198,16 @@ mt7996_tm_txbf_init(struct mt7996_phy *phy, u16 *val)
 		if (!pfmu_data)
 			return -ENOMEM;
 
-		dev->test.txbf_pfmu_data = pfmu_data;
+		td->txbf.pfmu_data = pfmu_data;
 	}
 
-	if (!dev->test.txbf_pfmu_tag) {
+	if (!td->txbf.pfmu_tag) {
 		pfmu_tag = devm_kzalloc(dev->mt76.dev,
 					sizeof(struct mt7996_pfmu_tag), GFP_KERNEL);
 		if (!pfmu_tag)
 			return -ENOMEM;
 
-		dev->test.txbf_pfmu_tag = pfmu_tag;
+		td->txbf.pfmu_tag = pfmu_tag;
 	}
 
 	td->bf_en = true;
@@ -1434,7 +1241,7 @@ mt7996_tm_txbf_init(struct mt7996_phy *phy, u16 *val)
 			mt7996_tm_set_trx_mac(phy, TM_TRX_MAC_TX, true);
 
 			td->tx_ipg = 999;
-			td->tx_mpdu_len = 1024;
+			td->tx_length = 1024;
 			td->tx_antenna_mask = phy->mt76->chainmask;
 			nss = hweight8(td->tx_antenna_mask);
 			if (nss > 1 && nss <= 4)
@@ -1443,7 +1250,7 @@ mt7996_tm_txbf_init(struct mt7996_phy *phy, u16 *val)
 				td->tx_rate_idx = 31;
 		} else {
 			td->tx_antenna_mask = 1;
-			td->tx_mpdu_len = 1024;
+			td->tx_length = 1024;
 			td->tx_rate_idx = 0;
 			mt76_set(dev, EBF_BBP_RX_OFFSET, EBF_BBP_RX_ENABLE);
 			mt76_tm_dbg(&dev->mt76, "set BBP RX CR = %x",
@@ -1485,14 +1292,11 @@ mt7996_tm_txbf_init(struct mt7996_phy *phy, u16 *val)
 	}
 	mt76_testmode_param_set(td, MT76_TM_ATTR_TX_ANTENNA);
 
-	mt7996_tm_set(dev, SET_ID(TX_MODE),
-		      mt7996_tm_rate_mapping(td->tx_rate_mode, RATE_MODE_TO_PHY));
+	mt7996_tm_set(dev, SET_ID(TX_MODE), mt76_connac_tm_phy_mode(td->tx_rate_mode));
 	mt7996_tm_set(dev, SET_ID(TX_RATE), td->tx_rate_idx);
 	mt7996_tm_set(dev, SET_ID(GI), td->tx_rate_sgi);
-	mt7996_tm_set(dev, SET_ID(CBW),
-		      mt7996_tm_bw_mapping(width, BW_MAP_NL_TO_FW));
-	mt7996_tm_set(dev, SET_ID(DBW),
-		      mt7996_tm_bw_mapping(width, BW_MAP_NL_TO_FW));
+	mt7996_tm_set(dev, SET_ID(CBW), mt7996_tm_fw_bw(width));
+	mt7996_tm_set(dev, SET_ID(DBW), mt7996_tm_fw_bw(width));
 	mt7996_tm_set_antenna(phy, SET_ID(TX_PATH));
 	mt7996_tm_set_antenna(phy, SET_ID(RX_PATH));
 
@@ -1503,7 +1307,7 @@ mt7996_tm_txbf_init(struct mt7996_phy *phy, u16 *val)
 	}
 
 	mt7996_tm_set(dev, SET_ID(IPG), td->tx_ipg);
-	mt7996_tm_set(dev, SET_ID(TX_LEN), td->tx_mpdu_len);
+	mt7996_tm_set(dev, SET_ID(TX_LEN), td->tx_length);
 	mt7996_tm_set(dev, SET_ID(TX_TIME), 0);
 	mt7996_tm_set(dev, SET_ID(COMMAND), RF_CMD(TX_COMMIT));
 
@@ -1543,10 +1347,10 @@ mt7996_tm_txbf_phase_comp(struct mt7996_phy *phy, u16 *val)
 			.group = val[2],
 		}
 	};
-	struct mt7996_txbf_phase *phase = (struct mt7996_txbf_phase *)dev->test.txbf_phase_cal;
-	int group = val[2];
+	struct mt7996_txbf_phase *phase = (struct mt7996_txbf_phase *)dev->mt76.txbf_phase_cal;
+	u8 group = req.phase_comp.group;
 
-	if (!phase)
+	if (!phase || group >= MAX_PHASE_GROUP_NUM)
 		return -EINVAL;
 
 	wait_event_timeout(dev->mt76.mcu.wait, phase[group].status != 0, HZ);
@@ -1608,7 +1412,7 @@ mt7996_tm_add_txbf_sta(struct mt7996_phy *phy, u8 pfmu_idx, u8 nr, u8 nc, bool e
 			.ncol = nc,
 			.nrow = nr,
 			.ibf_timeout = 0xff,
-			.tx_mode = mt7996_tm_rate_mapping(td->tx_rate_mode, RATE_MODE_TO_PHY),
+			.tx_mode = mt76_connac_tm_phy_mode(td->tx_rate_mode),
 		},
 	};
 	u8 ndp_rate, ndpa_rate, rept_poll_rate;
@@ -1647,7 +1451,7 @@ mt7996_tm_add_txbf_sta(struct mt7996_phy *phy, u8 pfmu_idx, u8 nr, u8 nc, bool e
 	req.bf.rept_poll_rate = rept_poll_rate;
 	if (mt76_testmode_param_present(td, MT76_TM_ATTR_TX_PKT_BW))
 		bf_bw = td->tx_pkt_bw;
-	req.bf.bw = mt7996_tm_bw_mapping(bf_bw, BW_MAP_NL_TO_BF);
+	req.bf.bw = mt76_connac_tm_bf_bw(bf_bw);
 	req.bf.tx_mode = (td->tx_rate_mode == MT76_TM_TX_MODE_EHT_SU) ? 0xf : req.bf.tx_mode;
 
 	if (ebf) {
@@ -1671,8 +1475,8 @@ mt7996_tm_txbf_profile_update(struct mt7996_phy *phy, u16 *val, bool ebf)
 {
 #define MT_ARB_IBF_ENABLE			(BIT(0) | GENMASK(9, 8))
 	struct mt76_testmode_data *td = &phy->mt76->test;
+	struct mt7996_pfmu_tag *tag = td->txbf.pfmu_tag;
 	struct mt7996_dev *dev = phy->dev;
-	struct mt7996_pfmu_tag *tag = dev->test.txbf_pfmu_tag;
 	u8 rate, pfmu_idx = val[0], nc = val[2], nr;
 	u8 dbw = phy->mt76->chandef.width;
 	int ret;
@@ -1699,7 +1503,7 @@ mt7996_tm_txbf_profile_update(struct mt7996_phy *phy, u16 *val, bool ebf)
 	SET_T1(INVALID_PROF, 0, true);
 	if (mt76_testmode_param_present(td, MT76_TM_ATTR_TX_PKT_BW))
 		dbw = td->tx_pkt_bw;
-	SET_T1(DATA_BW, 0, mt7996_tm_bw_mapping(dbw, BW_MAP_NL_TO_BF));
+	SET_T1(DATA_BW, 0, mt76_connac_tm_bf_bw(dbw));
 	SET_T2(SE_IDX, 0, td->tx_spe_idx);
 
 	if (ebf) {
@@ -1707,15 +1511,14 @@ mt7996_tm_txbf_profile_update(struct mt7996_phy *phy, u16 *val, bool ebf)
 		SET_T1(ROW_ID_HI, 1, 1);
 		SET_T1(ROW_ID_LO, 2, 2);
 		SET_T1(ROW_ID_HI, 2, 3);
-		SET_T1(LM, 0,
-		       mt7996_tm_rate_mapping(td->tx_rate_mode, RATE_MODE_TO_LM));
+		SET_T1(LM, 0, mt76_connac_tm_bf_lm(td->tx_rate_mode));
 	} else {
 		SET_T1(ROW_ID_LO, 1, 4);
 		SET_T1(ROW_ID_HI, 1, 5);
 		SET_T1(ROW_ID_LO, 2, 6);
 		SET_T1(ROW_ID_HI, 2, 7);
 		rate = nr == 4 ? td->tx_rate_mode : MT76_TM_TX_MODE_OFDM;
-		SET_T1(LM, 0, mt7996_tm_rate_mapping(rate, RATE_MODE_TO_LM));
+		SET_T1(LM, 0, mt76_connac_tm_bf_lm(rate));
 
 		SET_T2(IBF_TIMEOUT, 1, 0xff);
 		SET_T2(IBF_NR, 2, nr);
@@ -1766,9 +1569,9 @@ mt7996_tm_txbf_phase_cal(struct mt7996_phy *phy, u16 *val)
 			.version = val[5],
 		},
 	};
-	struct mt7996_txbf_phase *phase = (struct mt7996_txbf_phase *)dev->test.txbf_phase_cal;
+	struct mt7996_txbf_phase *phase = (struct mt7996_txbf_phase *)dev->mt76.txbf_phase_cal;
 
-	if (!phase)
+	if (!phase || req.phase_cal.group >= MAX_PHASE_GROUP_NUM)
 		return -EINVAL;
 
 	/* reset phase status before update phase cal data */
@@ -1781,6 +1584,7 @@ mt7996_tm_txbf_phase_cal(struct mt7996_phy *phy, u16 *val)
 static int
 mt7996_tm_txbf_profile_update_all(struct mt7996_phy *phy, u16 *val)
 {
+	struct mt76_testmode_data *td = &phy->mt76->test;
 	struct mt7996_dev *dev = phy->dev;
 	u8 nss = hweight16(phy->mt76->chainmask);
 	u16 pfmu_idx = val[0];
@@ -1794,7 +1598,7 @@ mt7996_tm_txbf_profile_update_all(struct mt7996_phy *phy, u16 *val)
 	s16 *pfmu_data;
 	int offs = subc_id * sizeof(struct mt7996_pfmu_data) / sizeof(*pfmu_data);
 
-	if (!dev->test.txbf_pfmu_data ||
+	if (!td->txbf.pfmu_data ||
 	    subc_id > MT7996_TXBF_SUBCAR_NUM - 1)
 		return -EINVAL;
 
@@ -1815,7 +1619,7 @@ mt7996_tm_txbf_profile_update_all(struct mt7996_phy *phy, u16 *val)
 		phi31 = (s16)(angle41 - angle31);
 	}
 
-	pfmu_data = (s16 *)dev->test.txbf_pfmu_data;
+	pfmu_data = (s16 *)td->txbf.pfmu_data;
 	pfmu_data += offs;
 
 	if (subc_id < 32)
@@ -1846,7 +1650,7 @@ mt7996_tm_txbf_profile_update_all(struct mt7996_phy *phy, u16 *val)
 			req.pfmu_data_all.len = cpu_to_le16(sizeof(req.pfmu_data_all) -
 							    MT7996_TXBF_PFMU_DATA_LEN_5X5 + size);
 		}
-		memcpy(req.pfmu_data_all.buf, dev->test.txbf_pfmu_data, size);
+		memcpy(req.pfmu_data_all.buf, td->txbf.pfmu_data, size);
 
 		return mt76_mcu_send_msg(&dev->mt76, MCU_WM_UNI_CMD(BF),
 					 &req, sizeof(req), true);
@@ -1869,7 +1673,7 @@ mt7996_tm_txbf_e2p_update(struct mt7996_phy *phy)
 	int i;
 
 	offset = TXBF_PHASE_EEPROM_START_OFFSET;
-	phase = (struct mt7996_txbf_phase *)dev->test.txbf_phase_cal;
+	phase = (struct mt7996_txbf_phase *)dev->mt76.txbf_phase_cal;
 	if (!phase)
 		return -EINVAL;
 
@@ -1912,10 +1716,9 @@ mt7996_tm_txbf_apply_tx(struct mt7996_phy *phy, u16 wlan_idx, bool ebf,
 static int
 mt7996_tm_txbf_set_tx(struct mt7996_phy *phy, u16 *val)
 {
-	bool bf_on = val[0], update = val[3];
-	struct mt7996_dev *dev = phy->dev;
-	struct mt7996_pfmu_tag *tag = dev->test.txbf_pfmu_tag;
 	struct mt76_testmode_data *td = &phy->mt76->test;
+	struct mt7996_pfmu_tag *tag = td->txbf.pfmu_tag;
+	bool bf_on = val[0], update = val[3];
 
 	if (!tag)
 		return -EINVAL;
@@ -2051,7 +1854,7 @@ mt7996_tm_set_txbf(struct mt7996_phy *phy)
 	case MT76_TM_TXBF_ACT_PROFILE_TAG_READ:
 	case MT76_TM_TXBF_ACT_PROFILE_TAG_WRITE:
 	case MT76_TM_TXBF_ACT_PROFILE_TAG_INVALID: {
-		struct mt7996_pfmu_tag *tag = dev->test.txbf_pfmu_tag;
+		struct mt7996_pfmu_tag *tag = td->txbf.pfmu_tag;
 		u8 pfmu_idx = val[0];
 		bool bfer = !!val[1];
 
@@ -2114,7 +1917,7 @@ mt7996_tm_set_icap(struct mt7996_phy *phy, bool en)
 	icap->node = cpu_to_le32(td->icap.node);
 	icap->len = cpu_to_le32(td->icap.len);
 	icap->cycle = cpu_to_le32(td->icap.cycle);
-	bw = mt7996_tm_bw_mapping(td->icap.bandwidth, BW_MAP_NL_TO_ICAP);
+	bw = mt76_connac_tm_icap_bw(td->icap.bandwidth);
 	icap->bandwidth = cpu_to_le32(bw);
 	icap->src = cpu_to_le32(td->icap.src);
 
@@ -2269,10 +2072,10 @@ mt7996_tm_set_state(struct mt76_phy *mphy, enum mt76_testmode_state state)
 	if (!dev->testmode_enable)
 		return -EPERM;
 
-	if (state >= MT76_TM_STATE_GROUP_PREK && state <= MT76_TM_STATE_GROUP_PREK_CLEAN)
-		return mt7996_tm_group_prek(phy, state);
+	if (state >= MT76_TM_STATE_GROUP_PRECAL && state <= MT76_TM_STATE_GROUP_PRECAL_CLEAN)
+		return mt7996_tm_group_precal(phy, state);
 	else if (state >= MT76_TM_STATE_DPD_2G && state <= MT76_TM_STATE_DPD_CLEAN)
-		return mt7996_tm_dpd_prek(phy, state);
+		return mt7996_tm_dpd_precal(phy, state);
 	else if (state >= MT76_TM_STATE_RX_GAIN_CAL && state <= MT76_TM_STATE_RX_GAIN_CAL_CLEAN)
 		return mt7996_tm_rx_gain_cal(phy, state);
 
@@ -2416,10 +2219,22 @@ mt7996_tm_get_rx_stats(struct mt7996_phy *phy)
 static void
 mt7996_tm_reset_trx_stats(struct mt76_phy *mphy)
 {
+	struct mt76_testmode_data *td = &mphy->test;
 	struct mt7996_phy *phy = mphy->priv;
+	int ret;
 
-	memset(&mphy->test.rx_stats, 0, sizeof(mphy->test.rx_stats));
+	ret = mt76_testmode_alloc_last_rx(mphy, hweight16(mt7996_rx_chainmask(phy)));
+	if (!ret) {
+		memset(td->last_rx.rcpi, 0, td->last_rx.path);
+		memset(td->last_rx.rssi, 0, td->last_rx.path);
+		memset(td->last_rx.ib_rssi, 0, td->last_rx.path);
+		memset(td->last_rx.wb_rssi, 0, td->last_rx.path);
+	}
+	td->last_rx.freq_offset = 0;
+	td->last_rx.snr = 0;
+
 	mt7996_tm_set(phy->dev, SET_ID(TRX_COUNTER_RESET), 0);
+	memset(&td->rx_stats, 0, sizeof(td->rx_stats));
 }
 
 static int
@@ -2445,20 +2260,9 @@ mt7996_tm_get_tx_stats(struct mt7996_phy *phy)
 static int
 mt7996_tm_dump_stats(struct mt76_phy *mphy, struct sk_buff *msg)
 {
-	struct mt76_testmode_data *td = &mphy->test;
 	struct mt7996_phy *phy = mphy->priv;
 	struct mt7996_dev *dev = phy->dev;
 	int band_idx = mphy->band_idx;
-
-	if (!td->last_rx.path) {
-		td->last_rx.path = hweight16(mphy->chainmask);
-		if (phy->has_aux_rx)
-			td->last_rx.path++;
-		td->last_rx.rcpi = devm_kzalloc(dev->mt76.dev, td->last_rx.path, GFP_KERNEL);
-		td->last_rx.rssi = devm_kzalloc(dev->mt76.dev, td->last_rx.path, GFP_KERNEL);
-		td->last_rx.ib_rssi = devm_kzalloc(dev->mt76.dev, td->last_rx.path, GFP_KERNEL);
-		td->last_rx.wb_rssi = devm_kzalloc(dev->mt76.dev, td->last_rx.path, GFP_KERNEL);
-	}
 
 	mt7996_tm_set(dev, SET_ID(BAND_IDX), band_idx);
 	mt7996_tm_get_rx_stats(phy);
@@ -2680,11 +2484,12 @@ mt7996_tm_set_eeprom(struct mt76_phy *mphy, u32 offset, u8 *val, u8 action)
 	u8 *eeprom = dev->mt76.eeprom.data;
 	int ret = 0;
 
-	if (offset >= MT7996_EEPROM_SIZE)
-		return -EINVAL;
-
 	switch (action) {
 	case MT76_TM_EEPROM_ACTION_UPDATE_DATA:
+		if (offset > MT7996_EEPROM_SIZE ||
+		    offset + MT76_TM_EEPROM_BLOCK_SIZE > MT7996_EEPROM_SIZE)
+			return -EINVAL;
+
 		memcpy(eeprom + offset, val, MT76_TM_EEPROM_BLOCK_SIZE);
 		break;
 	case MT76_TM_EEPROM_ACTION_UPDATE_BUFFER_MODE:
@@ -2748,7 +2553,7 @@ mt7996_tm_dump_seg_list(struct mt7996_phy *phy)
 			mt76_tm_dbg(&dev->mt76, "\tda: %pM", list->addr[0]);
 			mt76_tm_dbg(&dev->mt76, "\tsa: %pM", list->addr[1]);
 			mt76_tm_dbg(&dev->mt76, "\tbssid: %pM", list->addr[2]);
-			mt76_tm_dbg(&dev->mt76, "\ttx mpdu len: %d", list->tx_mpdu_len);
+			mt76_tm_dbg(&dev->mt76, "\ttx length: %d", list->tx_length);
 			mt76_tm_dbg(&dev->mt76, "\ttx count: %d", list->tx_count);
 			mt76_tm_dbg(&dev->mt76, "\ttx power: %d", list->tx_power);
 			mt76_tm_dbg(&dev->mt76, "\ttx rate mode: %s",
@@ -2830,7 +2635,6 @@ mt7996_tm_set_list_mode(struct mt76_phy *mphy, int seg_idx,
 	struct mt7996_phy *phy = mphy->priv;
 	struct mt7996_dev *dev = phy->dev;
 	struct cfg80211_chan_def *chandef = &mphy->chandef;
-	struct ieee80211_channel *chan = chandef->chan;
 	struct mt7996_tm_list_req req = {
 		.tag = cpu_to_le16(UNI_RF_TEST_LIST_MODE),
 		.len = cpu_to_le16(sizeof(req.seg)),
@@ -2853,7 +2657,7 @@ mt7996_tm_set_list_mode(struct mt76_phy *mphy, int seg_idx,
 		[LM_STATE_RX] = "rx ongoing",
 	};
 	int seg_param_num = sizeof(req.seg.tx_seg.rf) / sizeof(u32);
-	int ret, state, band = mt7996_tm_band_mapping(chan->band);
+	int ret, state, band = mt76_connac_ch_band(chandef);
 	struct mt7996_tm_list_event *event;
 	struct sk_buff *skb;
 	u8 cbw, dbw;
@@ -2864,7 +2668,7 @@ mt7996_tm_set_list_mode(struct mt76_phy *mphy, int seg_idx,
 		req.seg.tx_seg.hdr.frame_control = cpu_to_le32(0x8);
 		req.seg.tx_seg.hdr.duration = cpu_to_le32(0);
 		req.seg.tx_seg.hdr.seq_id = cpu_to_le32(0);
-		req.seg.tx_seg.hdr.tx_mpdu_len = cpu_to_le32(list->tx_mpdu_len);
+		req.seg.tx_seg.hdr.tx_length = cpu_to_le32(list->tx_length);
 		memcpy(req.seg.tx_seg.hdr.da, list->addr[0], ETH_ALEN);
 		memcpy(req.seg.tx_seg.hdr.sa, list->addr[1], ETH_ALEN);
 		memcpy(req.seg.tx_seg.hdr.bssid, list->addr[2], ETH_ALEN);
@@ -2879,13 +2683,13 @@ mt7996_tm_set_list_mode(struct mt76_phy *mphy, int seg_idx,
 		req.seg.tx_seg.rf.rx_antenna_mask = cpu_to_le32(list->rx_antenna_mask);
 		req.seg.tx_seg.rf.center_ch1 = cpu_to_le32(list->center_ch1);
 		req.seg.tx_seg.rf.center_ch2 = cpu_to_le32(list->center_ch2);
-		cbw = mt7996_tm_bw_mapping(list->system_bw, BW_MAP_NL_TO_TM);
-		dbw = mt7996_tm_bw_mapping(list->data_bw, BW_MAP_NL_TO_TM);
+		cbw = mt76_connac_tm_bw(list->system_bw);
+		dbw = mt76_connac_tm_bw(list->data_bw);
 		req.seg.tx_seg.rf.system_bw = cpu_to_le32(cbw);
 		req.seg.tx_seg.rf.data_bw = cpu_to_le32(dbw);
 		req.seg.tx_seg.rf.pri_sel = cpu_to_le32(list->pri_sel);
 		req.seg.tx_seg.tx.ch_band = cpu_to_le32(band);
-		req.seg.tx_seg.tx.tx_mpdu_len = cpu_to_le32(list->tx_mpdu_len);
+		req.seg.tx_seg.tx.tx_length = cpu_to_le32(list->tx_length);
 		req.seg.tx_seg.tx.tx_count = cpu_to_le32(list->tx_count);
 		req.seg.tx_seg.tx.tx_power = cpu_to_le32(list->tx_power);
 		req.seg.tx_seg.tx.tx_rate_mode = cpu_to_le32(list->tx_rate_mode);
@@ -2911,8 +2715,8 @@ mt7996_tm_set_list_mode(struct mt76_phy *mphy, int seg_idx,
 		req.seg.rx_seg.rf.rx_antenna_mask = cpu_to_le32(list->rx_antenna_mask);
 		req.seg.rx_seg.rf.center_ch1 = cpu_to_le32(list->center_ch1);
 		req.seg.rx_seg.rf.center_ch2 = cpu_to_le32(list->center_ch2);
-		cbw = mt7996_tm_bw_mapping(list->system_bw, BW_MAP_NL_TO_TM);
-		dbw = mt7996_tm_bw_mapping(list->data_bw, BW_MAP_NL_TO_TM);
+		cbw = mt76_connac_tm_bw(list->system_bw);
+		dbw = mt76_connac_tm_bw(list->data_bw);
 		req.seg.rx_seg.rf.system_bw = cpu_to_le32(cbw);
 		req.seg.rx_seg.rf.data_bw = cpu_to_le32(dbw);
 		req.seg.rx_seg.rf.pri_sel = cpu_to_le32(list->pri_sel);
@@ -3002,8 +2806,8 @@ mt7996_tm_set_sta_ru_info(struct mt76_phy *mphy, bool init)
 	mt7996_tm_set(dev, SET_ID(RU_INFO_DW1), ru.data);
 
 	ru.data = 0;
-	ru.dw2.tx_length = sta->tx_mpdu_len;
-	mt7996_tm_set(dev, SET_ID(RU_TX_LEN), sta->tx_mpdu_len);
+	ru.dw2.tx_length = sta->tx_length;
+	mt7996_tm_set(dev, SET_ID(RU_TX_LEN), sta->tx_length);
 	mt7996_tm_set(dev, SET_ID(RU_INFO_DW2), ru.data);
 
 	return 0;
@@ -3047,7 +2851,6 @@ const struct mt76_testmode_ops mt7996_testmode_ops = {
 	.reset_rx_stats = mt7996_tm_reset_trx_stats,
 	.tx_stop = mt7996_tm_tx_stop,
 	.set_eeprom = mt7996_tm_set_eeprom,
-	.dump_precal = mt7996_tm_dump_precal,
 	.set_list_mode = mt7996_tm_set_list_mode,
 	.set_sta_ru_info = mt7996_tm_set_sta_ru_info,
 	.dump_tb_info = mt7996_tm_dump_tb_info,

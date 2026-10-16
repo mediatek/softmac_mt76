@@ -10,23 +10,174 @@ static bool enable_6ghz;
 module_param(enable_6ghz, bool, 0644);
 MODULE_PARM_DESC(enable_6ghz, "Enable 6 GHz instead of 5 GHz on hardware that supports both");
 
+const struct ieee80211_channel dpd_2g_ch_list_bw20[] = {
+	CHAN2G(3, 2422),
+	CHAN2G(7, 2442),
+	CHAN2G(11, 2462)
+};
+
+const struct ieee80211_channel dpd_5g_ch_list_bw20_7915[] = {
+	CHAN5G(36, 5180),
+	CHAN5G(40, 5200),
+	CHAN5G(44, 5220),
+	CHAN5G(48, 5240),
+	CHAN5G(52, 5260),
+	CHAN5G(56, 5280),
+	CHAN5G(60, 5300),
+	CHAN5G(64, 5320),
+	CHAN5G(100, 5500),
+	CHAN5G(104, 5520),
+	CHAN5G(108, 5540),
+	CHAN5G(112, 5560),
+	CHAN5G(116, 5580),
+	CHAN5G(120, 5600),
+	CHAN5G(124, 5620),
+	CHAN5G(128, 5640),
+	CHAN5G(132, 5660),
+	CHAN5G(136, 5680),
+	CHAN5G(140, 5700),
+	CHAN5G(149, 5745),
+	CHAN5G(153, 5765),
+	CHAN5G(157, 5785),
+	CHAN5G(161, 5805),
+	CHAN5G(165, 5825),
+};
+
+const struct ieee80211_channel dpd_5g_ch_list_bw20[] = {
+	CHAN5G(36, 5180),
+	CHAN5G(40, 5200),
+	CHAN5G(44, 5220),
+	CHAN5G(48, 5240),
+	CHAN5G(52, 5260),
+	CHAN5G(56, 5280),
+	CHAN5G(60, 5300),
+	CHAN5G(64, 5320),
+	CHAN5G(100, 5500),
+	CHAN5G(104, 5520),
+	CHAN5G(108, 5540),
+	CHAN5G(112, 5560),
+	CHAN5G(116, 5580),
+	CHAN5G(120, 5600),
+	CHAN5G(124, 5620),
+	CHAN5G(128, 5640),
+	CHAN5G(132, 5660),
+	CHAN5G(136, 5680),
+	CHAN5G(140, 5700),
+	CHAN5G(144, 5720),
+	CHAN5G(149, 5745),
+	CHAN5G(153, 5765),
+	CHAN5G(157, 5785),
+	CHAN5G(161, 5805),
+	CHAN5G(165, 5825),
+	CHAN5G(169, 5845),
+	CHAN5G(173, 5865),
+	CHAN5G(177, 5885),
+};
+
+const struct ieee80211_channel dpd_5g_ch_list_bw160[] = {
+	CHAN5G(50, 5250),
+	CHAN5G(114, 5570),
+	CHAN5G(163, 5815)
+};
+
+const struct ieee80211_channel dpd_6g_ch_list_bw20[] = {
+	CHAN6G(1, 5955),
+	CHAN6G(5, 5975),
+	CHAN6G(9, 5995),
+	CHAN6G(13, 6015),
+	CHAN6G(17, 6035),
+	CHAN6G(21, 6055),
+	CHAN6G(25, 6075),
+	CHAN6G(29, 6095),
+	CHAN6G(33, 6115),
+	CHAN6G(37, 6135),
+	CHAN6G(41, 6155),
+	CHAN6G(45, 6175),
+	CHAN6G(49, 6195),
+	CHAN6G(53, 6215),
+	CHAN6G(57, 6235),
+	CHAN6G(61, 6255),
+	CHAN6G(65, 6275),
+	CHAN6G(69, 6295),
+	CHAN6G(73, 6315),
+	CHAN6G(77, 6335),
+	CHAN6G(81, 6355),
+	CHAN6G(85, 6375),
+	CHAN6G(89, 6395),
+	CHAN6G(93, 6415),
+	CHAN6G(97, 6435),
+	CHAN6G(101, 6455),
+	CHAN6G(105, 6475),
+	CHAN6G(109, 6495),
+	CHAN6G(113, 6515),
+	CHAN6G(117, 6535),
+	CHAN6G(121, 6555),
+	CHAN6G(125, 6575),
+	CHAN6G(129, 6595),
+	CHAN6G(133, 6615),
+	CHAN6G(137, 6635),
+	CHAN6G(141, 6655),
+	CHAN6G(145, 6675),
+	CHAN6G(149, 6695),
+	CHAN6G(153, 6715),
+	CHAN6G(157, 6735),
+	CHAN6G(161, 6755),
+	CHAN6G(165, 6775),
+	CHAN6G(169, 6795),
+	CHAN6G(173, 6815),
+	CHAN6G(177, 6835),
+	CHAN6G(181, 6855),
+	CHAN6G(185, 6875),
+	CHAN6G(189, 6895),
+	CHAN6G(193, 6915),
+	CHAN6G(197, 6935),
+	CHAN6G(201, 6955),
+	CHAN6G(205, 6975),
+	CHAN6G(209, 6995),
+	CHAN6G(213, 7015),
+	CHAN6G(217, 7035),
+	CHAN6G(221, 7055),
+	CHAN6G(225, 7075),
+	CHAN6G(229, 7095),
+	CHAN6G(233, 7115),
+};
+
+const struct ieee80211_channel dpd_6g_ch_list_bw160[] = {
+	CHAN6G(15, 6025),
+	CHAN6G(47, 6185),
+	CHAN6G(79, 6345),
+	CHAN6G(111, 6505),
+	CHAN6G(143, 6665),
+	CHAN6G(175, 6825),
+	CHAN6G(207, 6985)
+};
+
 static int
-mt7915_eeprom_load_precal_binfile(struct mt7915_dev *dev, u32 offs, u32 size)
+mt7915_eeprom_precal_load_binfile(struct mt7915_dev *dev, u32 offs)
 {
+	struct mt76_dev *mdev = &dev->mt76;
 	const struct firmware *fw = NULL;
+	size_t total_size;
 	int ret;
 
-	ret = request_firmware(&fw, dev->mt76.bin_file_name, dev->mt76.dev);
+	ret = request_firmware(&fw, mdev->bin_file_name, mdev->dev);
 	if (ret)
 		return ret;
 
 	if (!fw || !fw->data) {
-		dev_err(dev->mt76.dev, "Invalid bin (bin file mode), load precal fail\n");
+		dev_err(mdev->dev, "Invalid bin (bin file mode), load precal fail\n");
 		ret = -EINVAL;
 		goto out;
 	}
 
-	memcpy(dev->cal, fw->data + offs, size);
+	if (check_add_overflow(offs, mdev->cal.size, &total_size) ||
+	    total_size > fw->size) {
+		dev_err(dev->mt76.dev, "Invalid binfile size for precal\n");
+		ret = -EINVAL;
+		goto out;
+	}
+
+	memcpy(mdev->cal.data, fw->data + offs, mdev->cal.size);
 
 out:
 	release_firmware(fw);
@@ -34,47 +185,101 @@ out:
 	return ret;
 }
 
-static int mt7915_eeprom_load_precal(struct mt7915_dev *dev)
+static int mt7915_eeprom_precal_load(struct mt7915_dev *dev)
 {
 	struct mt76_dev *mdev = &dev->mt76;
 	u8 *eeprom = mdev->eeprom.data;
-	u32 offs = is_mt7915(&dev->mt76) ? MT_EE_DO_PRE_CAL : MT_EE_DO_PRE_CAL_V2;
-	u32 size, val = eeprom[offs];
+	u32 offs = is_mt7915(&dev->mt76) ? MT_EE_DO_PRECAL : MT_EE_DO_PRECAL_V2;
+	u32 val = eeprom[offs];
 	int ret;
 
-	if (!dev->flash_mode || !val)
+	if (!val)
 		return 0;
 
-	size = mt7915_get_cal_group_size(dev) + mt7915_get_cal_dpd_size(dev);
-
-	dev->cal = devm_kzalloc(mdev->dev, size, GFP_KERNEL);
-	if (!dev->cal)
-		return -ENOMEM;
+	ret = mt76_eeprom_precal_alloc(mdev);
+	if (ret)
+		goto out;
 
 	offs = is_mt7915(&dev->mt76) ? MT_EE_PRECAL : MT_EE_PRECAL_V2;
 
-	if (dev->bin_file_mode) {
-		ret = mt7915_eeprom_load_precal_binfile(dev, offs, size);
+	if (dev->eeprom_mode == EEPROM_MODE_BIN) {
+		ret = mt7915_eeprom_precal_load_binfile(dev, offs);
 		if (ret)
 			goto out;
 
 		return 0;
 	}
 
-	ret = mt76_get_of_data_from_mtd(mdev, dev->cal, offs, size);
+	ret = mt76_get_of_data_from_mtd(mdev, mdev->cal.data, offs, mdev->cal.size);
 	if (!ret)
 		return ret;
 
-	ret = mt76_get_of_data_from_nvmem(mdev, dev->cal, "precal", size);
+	ret = mt76_get_of_data_from_nvmem(mdev, mdev->cal.data, "precal", mdev->cal.size);
 	if (!ret)
 		return ret;
 
 out:
-	dev_warn(mdev->dev, "missing precal data, size=%d\n", size);
-	devm_kfree(mdev->dev, dev->cal);
-	dev->cal = NULL;
+	dev_warn(mdev->dev, "missing precal data, size=%ld\n", mdev->cal.size);
+	mt76_eeprom_precal_free(mdev);
 
 	return ret;
+}
+
+int mt7915_eeprom_precal_init(struct mt7915_dev *dev)
+{
+	struct mt7915_phy *ext_phy;
+
+	if (dev->eeprom_mode != EEPROM_MODE_FLASH &&
+	    dev->eeprom_mode != EEPROM_MODE_BIN)
+		return 0;
+
+	switch (mt76_chip(&dev->mt76)) {
+	case 0x7906:
+		ext_phy = mt7915_ext_phy(dev);
+		if (!ext_phy)
+			return -EINVAL;
+
+		dev->precal.rev = ext_phy->mt76->cap.has_6ghz ?
+				  mt7916_precal_rev_26g : mt7916_precal_rev;
+		break;
+	case 0x7981:
+		dev->precal.rev = mt7981_precal_rev;
+
+		break;
+	case 0x7986:
+		dev->precal.rev = mt7915_check_adie(dev, false) ?
+				  mt7916_precal_rev_26g : mt7916_precal_rev;
+		break;
+	case 0x7915:
+	default:
+		dev->precal.rev = mt7915_precal_rev;
+		break;
+	}
+
+	dev->precal.group_size = PRECAL(GROUP_SIZE) + PRECAL(ADCDCOC_SIZE);
+
+	dev->precal.ch_num_2g_bw20 = ARRAY_SIZE(dpd_2g_ch_list_bw20);
+	if (is_mt7915(&dev->mt76)) {
+		dev->precal.ch_num_5g_bw20 = ARRAY_SIZE(dpd_5g_ch_list_bw20_7915);
+		dev->precal.ch_num_5g_bw160 = 0;
+		dev->precal.ch_num_6g_bw20 = 0;
+		dev->precal.ch_num_6g_bw160 = 0;
+	} else {
+		dev->precal.ch_num_5g_bw20 = ARRAY_SIZE(dpd_5g_ch_list_bw20);
+		dev->precal.ch_num_5g_bw160 = ARRAY_SIZE(dpd_5g_ch_list_bw160);
+		dev->precal.ch_num_6g_bw20 = ARRAY_SIZE(dpd_6g_ch_list_bw20);
+		dev->precal.ch_num_6g_bw160 = ARRAY_SIZE(dpd_6g_ch_list_bw160);
+	}
+
+	dev->precal.dpd_size = (dev->precal.ch_num_2g_bw20 +
+				dev->precal.ch_num_5g_bw20 + dev->precal.ch_num_5g_bw160 +
+				dev->precal.ch_num_6g_bw20 + dev->precal.ch_num_6g_bw160) *
+			       PRECAL(DPD_PER_CH_SIZE);
+	dev->mt76.cal.size = dev->precal.group_size + dev->precal.dpd_size;
+	dev->mt76.cal.data = NULL;
+	mt7915_eeprom_precal_load(dev);
+
+	return 0;
 }
 
 static int mt7915_check_eeprom(struct mt7915_dev *dev)
@@ -99,7 +304,7 @@ static int mt7915_check_eeprom(struct mt7915_dev *dev)
 
 const char *mt7915_eeprom_name(struct mt7915_dev *dev)
 {
-	if (dev->bin_file_mode)
+	if (dev->eeprom_mode == EEPROM_MODE_BIN)
 		return dev->mt76.bin_file_name;
 
 	switch (mt76_chip(&dev->mt76)) {
@@ -152,16 +357,21 @@ mt7915_eeprom_load_default(struct mt7915_dev *dev)
 		return ret;
 
 	if (!fw || !fw->data) {
-		if (dev->bin_file_mode)
-			dev_err(dev->mt76.dev, "Invalid bin (bin file mode)\n");
-		else
-			dev_err(dev->mt76.dev, "Invalid default bin\n");
+		dev_err(dev->mt76.dev, "Invalid %s\n",
+			dev->eeprom_mode == EEPROM_MODE_BIN ? "binfile" : "default bin");
+		ret = -EINVAL;
+		goto out;
+	}
+
+	if (fw->size < mt7915_eeprom_size(dev)) {
+		dev_err(dev->mt76.dev, "Invalid %s size\n",
+			dev->eeprom_mode == EEPROM_MODE_BIN ? "binfile" : "default bin");
 		ret = -EINVAL;
 		goto out;
 	}
 
 	memcpy(eeprom, fw->data, mt7915_eeprom_size(dev));
-	dev->flash_mode = true;
+	dev->eeprom_mode = EEPROM_MODE_DEFAULT_BIN;
 
 out:
 	release_firmware(fw);
@@ -178,10 +388,7 @@ static int mt7915_eeprom_load(struct mt7915_dev *dev)
 	if (ret < 0)
 		return ret;
 
-	if (ret) {
-		dev->flash_mode = true;
-		dev->eeprom_mode = FLASH_MODE;
-	} else {
+	if (!ret) {
 		u8 free_block_num;
 		u32 block_num, i;
 		u32 eeprom_blk_size = MT7915_EEPROM_BLOCK_SIZE;
@@ -202,7 +409,9 @@ static int mt7915_eeprom_load(struct mt7915_dev *dev)
 				return ret;
 		}
 
-		dev->eeprom_mode = EFUSE_MODE;
+		dev->eeprom_mode = EEPROM_MODE_EFUSE;
+	} else {
+		dev->eeprom_mode = EEPROM_MODE_FLASH;
 	}
 
 	return mt7915_check_eeprom(dev);
@@ -253,8 +462,6 @@ static void mt7915_eeprom_parse_band_config(struct mt7915_phy *phy)
 						 MT_EE_V2_BAND_SEL_5GHZ,
 						 MT_EE_WIFI_CONF0_BAND_SEL);
 			}
-			/* force to buffer mode */
-			dev->flash_mode = true;
 
 			return;
 		default:
@@ -331,7 +538,7 @@ void mt7915_eeprom_parse_hw_cap(struct mt7915_dev *dev,
 	nss = min_t(u8, min_t(u8, nss_max, nss), path);
 
 	mphy->chainmask = BIT(path) - 1;
-	if (band)
+	if (band && dev->dbdc_support)
 		mphy->chainmask <<= dev->chainshift;
 	mphy->antenna_mask = BIT(nss) - 1;
 	dev->chainmask |= mphy->chainmask;
@@ -340,10 +547,11 @@ void mt7915_eeprom_parse_hw_cap(struct mt7915_dev *dev,
 
 int mt7915_eeprom_init(struct mt7915_dev *dev)
 {
+	bool bin_file_mode;
 	int ret;
 
-	dev->bin_file_mode = mt76_check_bin_file_mode(&dev->mt76);
-	if (dev->bin_file_mode) {
+	bin_file_mode = mt76_check_bin_file_mode(&dev->mt76);
+	if (bin_file_mode) {
 		dev->mt76.eeprom.size = mt7915_eeprom_size(dev);
 		dev->mt76.eeprom.data = devm_kzalloc(dev->mt76.dev, dev->mt76.eeprom.size,
 						     GFP_KERNEL);
@@ -356,7 +564,7 @@ int mt7915_eeprom_init(struct mt7915_dev *dev)
 		ret = mt7915_check_eeprom(dev);
 		if (ret)
 			return ret;
-		dev->eeprom_mode = BIN_FILE_MODE;
+		dev->eeprom_mode = EEPROM_MODE_BIN;
 	} else {
 		ret = mt7915_eeprom_load(dev);
 	}
@@ -366,15 +574,13 @@ int mt7915_eeprom_init(struct mt7915_dev *dev)
 			return ret;
 
 		dev_warn(dev->mt76.dev, "eeprom load fail, use default bin\n");
-		dev->bin_file_mode = false;
-		dev->eeprom_mode = DEFAULT_BIN_MODE;
+		dev->eeprom_mode = EEPROM_MODE_DEFAULT_BIN;
 
 		ret = mt7915_eeprom_load_default(dev);
 		if (ret)
 			return ret;
 	}
 
-	mt7915_eeprom_load_precal(dev);
 	mt7915_eeprom_parse_hw_cap(dev, &dev->phy);
 	memcpy(dev->mphy.macaddr, dev->mt76.eeprom.data + MT_EE_MAC_ADDR,
 	       ETH_ALEN);

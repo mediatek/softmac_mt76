@@ -400,6 +400,7 @@ struct mt7915_phy {
 
 	struct mt76_mib_stats mib;
 	struct mt76_channel_state state_ts;
+	struct delayed_work ipi_work;
 
 	bool sku_limit_en:1;
 	bool sku_path_en:1;
@@ -411,17 +412,7 @@ struct mt7915_phy {
 	bool rdd_tx_paused;
 
 #ifdef CONFIG_NL80211_TESTMODE
-	struct {
-		u32 *reg_backup;
-
-		s32 last_freq_offset;
-		u8 last_rcpi[4];
-		s8 last_ib_rssi[4];
-		s8 last_wb_rssi[4];
-		u8 last_snr;
-
-		u8 spe_idx;
-	} test;
+	u32 *reg_backup;
 #endif
 
 #ifdef CONFIG_MTK_VENDOR
@@ -515,8 +506,6 @@ struct mt7915_dev {
 
 	bool limited_wtbl_size;
 	bool dbdc_support;
-	bool flash_mode;
-	bool bin_file_mode;
 	u8 eeprom_mode;
 	bool muru_debug;
 	bool ibf;
@@ -530,11 +519,17 @@ struct mt7915_dev {
 	struct dentry *debugfs_dir;
 	struct rchan *relay_fwlog;
 
-	void *cal;
-	u32 cur_prek_offset;
-	u8 dpd_chan_num_2g;
-	u8 dpd_chan_num_5g;
-	u8 dpd_chan_num_6g;
+	struct {
+		const u32 *rev;
+		u32 group_size;
+		u32 dpd_size;
+		u8 ch_num_2g_bw20;
+		u8 ch_num_5g_bw20;
+		u8 ch_num_5g_bw160;
+		u8 ch_num_6g_bw20;
+		u8 ch_num_6g_bw160;
+		u32 cur_offs;
+	} precal;
 
 	struct {
 		u8 debug_wm;
@@ -670,6 +665,24 @@ mt7915_ext_phy(struct mt7915_dev *dev)
 	return phy->priv;
 }
 
+/* without dbdc, the chainmask is stored unshifted, even if the phy is
+ * bound to band 1
+ */
+static inline u8 mt7915_band_chainshift(struct mt7915_phy *phy)
+{
+	struct mt7915_dev *dev = phy->dev;
+
+	if (!dev->dbdc_support)
+		return 0;
+
+	return phy->mt76->band_idx * dev->chainshift;
+}
+
+static inline u16 mt7915_band_chainmask(struct mt7915_phy *phy)
+{
+	return phy->mt76->chainmask >> mt7915_band_chainshift(phy);
+}
+
 static inline u32 mt7915_check_adie(struct mt7915_dev *dev, bool sku)
 {
 	u32 mask = sku ? MT_CONNINFRA_SKU_MASK : MT_ADIE_TYPE_MASK;
@@ -707,6 +720,7 @@ u32 mt7915_wed_init_buf(void *ptr, dma_addr_t phys, int token_id);
 
 int mt7915_register_device(struct mt7915_dev *dev);
 void mt7915_unregister_device(struct mt7915_dev *dev);
+int mt7915_eeprom_precal_init(struct mt7915_dev *dev);
 int mt7915_eeprom_init(struct mt7915_dev *dev);
 void mt7915_eeprom_parse_hw_cap(struct mt7915_dev *dev,
 				struct mt7915_phy *phy);
@@ -722,6 +736,8 @@ int mt7915_dma_reset(struct mt7915_dev *dev, bool force);
 int mt7915_dma_start(struct mt7915_dev *dev, bool reset, bool wed_reset);
 int mt7915_txbf_init(struct mt7915_dev *dev);
 void mt7915_init_txpower(struct mt7915_phy *phy);
+int mt7915_init_vif(struct mt7915_phy *phy, struct ieee80211_vif *vif, bool bf_en);
+void mt7915_deinit_vif(struct mt7915_phy *phy, struct ieee80211_vif *vif);
 void mt7915_reset(struct mt7915_dev *dev);
 void mt7915_coredump(struct mt7915_dev *dev, u8 state);
 int mt7915_run(struct ieee80211_hw *hw);
@@ -974,9 +990,6 @@ int mt7915_mcu_set_red(struct mt7915_dev *dev, bool enabled);
 void mt7915_mcu_rx_sr_event(struct mt7915_dev *dev, struct sk_buff *skb);
 void mt7915_dump_tmac_info(u8 *tmac_info);
 int mt7915_mcu_set_txpower_level(struct mt7915_phy *phy, u8 drop_level);
-void mt7915_mcu_rx_bf_event(struct mt7915_dev *dev, struct sk_buff *skb);
-int mt7915_mcu_bf_pfmu_tag_read(struct mt7915_phy *phy, u8 pfmu_id, bool bfer);
-int mt7915_mcu_bf_starec_read(struct mt7915_phy *phy, u16 wlan_idx);
 void mt7915_packet_log_to_host(struct mt7915_dev *dev, const void *data, int len, int type, int des_len);
 int mt7915_mcu_set_amsdu_algo(struct mt7915_dev *dev, u16 wcid, u8 enable);
 int mt7915_mcu_sw_aci_set(struct mt7915_dev *dev, bool val);
@@ -994,6 +1007,16 @@ enum {
 	PKT_BIN_DEBUG_RX_RAW,
 };
 
+#endif
+
+#ifdef CONFIG_NL80211_TESTMODE
+void mt7915_tm_rf_test_event(struct mt7915_dev *dev, struct sk_buff *skb);
+#endif
+
+#if defined CONFIG_NL80211_TESTMODE || defined CONFIG_MTK_DEBUG
+void mt7915_mcu_rx_bf_event(struct mt7915_dev *dev, struct sk_buff *skb);
+int mt7915_mcu_bf_pfmu_tag_read(struct mt7915_phy *phy, u8 pfmu_id, bool bfer);
+int mt7915_mcu_bf_starec_read(struct mt7915_phy *phy, u16 wlan_idx);
 #endif
 
 #endif

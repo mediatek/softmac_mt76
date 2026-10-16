@@ -376,13 +376,14 @@ void mt7915_mcu_dump_radar_pulse(struct mt7915_dev *dev, void *rdd_report)
 					   (struct pulse_buffer *)r->periodic_pulse);
 }
 
+#if defined CONFIG_NL80211_TESTMODE || defined CONFIG_MTK_DEBUG
 static void
 mt7915_mcu_dump_txbf_pfmu_tag(struct mt7915_dev *dev,
 			      const struct mt7915_pfmu_tag *tag)
 {
-#define T1(m, i)	le32_get_bits(tag->t1.dw[i], PFMU_T1_##m)
+#define T1(m, i)	le32_get_bits(tag->t1.dw[i], PFMU_T1_DW##i##_##m)
 #define T1_SNR(n)	le32_get_bits(tag->t1.dw[4 + (n) / 4], PFMU_T1_SNR_STS(n))
-#define T2(m, i)	le32_get_bits(tag->t2.dw[i], PFMU_T2_##m)
+#define T2(m, i)	le32_get_bits(tag->t2.dw[i], PFMU_T2_DW##i##_##m)
 	const __le32 *t1 = tag->t1.dw, *t2 = tag->t2.dw;
 
 	dev_info(dev->mt76.dev, "=================== TXBf Profile Tag1 Info ==================\n");
@@ -484,10 +485,87 @@ mt7915_mcu_dump_txbf_sta_rec(struct mt7915_dev *dev,
 	dev_info(dev->mt76.dev, "=============================================================\n");
 }
 
+static void
+mt7915_mcu_dump_txbf_cal_phase(struct mt7915_dev *dev,
+			       struct mt7915_ibf_cal_info *cal)
+{
+#define GROUP_M		1
+	struct mt7915_txbf_phase_out phase_out;
+	struct mt76_dev *mdev = &dev->mt76;
+	struct mt7915_txbf_phase *phase;
+
+	phase = (struct mt7915_txbf_phase *)mdev->txbf_phase_cal;
+	if (!phase) {
+		return;
+	}
+
+	memcpy(&phase_out, cal->buf, sizeof(phase_out));
+	switch (cal->cal_type) {
+	case IBF_PHASE_CAL_NORMAL:
+	case IBF_PHASE_CAL_NORMAL_INSTRUMENT:
+		/* Only calibrate group M */
+		if (cal->group_l_m_n != GROUP_M)
+			break;
+		if (cal->group >= MAX_PHASE_GROUP_NUM) {
+			dev_err(mdev->dev, "Invalid group %d\n", cal->group);
+			break;
+		}
+
+		phase = &phase[cal->group];
+		memcpy(&phase->phase, cal->buf + sizeof(phase_out),
+		       sizeof(phase->phase));
+		phase->status = cal->status;
+
+		dev_info(mdev->dev, "Calibrated result = %d\n", phase->status);
+		dev_info(mdev->dev, "Group %d and Group M\n", cal->group);
+		dev_info(mdev->dev, "m_t0_h = %d\n", phase->phase.m_t0_h);
+		dev_info(mdev->dev, "m_t1_h = %d\n", phase->phase.m_t1_h);
+		dev_info(mdev->dev, "m_t2_h = %d\n", phase->phase.m_t2_h);
+
+		dev_info(mdev->dev, "r0_uh = %d\n", phase->phase.r0_uh);
+		dev_info(mdev->dev, "r0_h = %d\n", phase->phase.r0_h);
+		dev_info(mdev->dev, "r0_m = %d\n", phase->phase.r0_m);
+		dev_info(mdev->dev, "r0_l = %d\n", phase->phase.r0_l);
+
+		dev_info(mdev->dev, "r1_uh = %d\n", phase->phase.r1_uh);
+		dev_info(mdev->dev, "r1_h = %d\n", phase->phase.r1_h);
+		dev_info(mdev->dev, "r1_m = %d\n", phase->phase.r1_m);
+		dev_info(mdev->dev, "r1_l = %d\n", phase->phase.r1_l);
+
+		dev_info(mdev->dev, "r2_uh = %d\n", phase->phase.r2_uh);
+		dev_info(mdev->dev, "r2_h = %d\n", phase->phase.r2_h);
+		dev_info(mdev->dev, "r2_m = %d\n", phase->phase.r2_m);
+		dev_info(mdev->dev, "r2_l = %d\n", phase->phase.r2_l);
+
+		dev_info(mdev->dev, "r3_uh = %d\n", phase->phase.r3_uh);
+		dev_info(mdev->dev, "r3_h = %d\n", phase->phase.r3_h);
+		dev_info(mdev->dev, "r3_m = %d\n", phase->phase.r3_m);
+		dev_info(mdev->dev, "r3_l = %d\n", phase->phase.r3_l);
+		dev_info(mdev->dev, "r3_ul = %d\n", phase->phase.r3_ul);
+		break;
+	case IBF_PHASE_CAL_VERIFY:
+	case IBF_PHASE_CAL_VERIFY_INSTRUMENT:
+		dev_info(mdev->dev, "Verification result = %d\n", cal->status);
+		break;
+	default:
+		break;
+	}
+
+	dev_info(mdev->dev, "c0_h = %d, c1_h = %d, c2_h = %d\n",
+		 phase_out.c0_h, phase_out.c1_h, phase_out.c2_h);
+	dev_info(mdev->dev, "c0_m = %d, c1_m = %d, c2_m = %d\n",
+		 phase_out.c0_m, phase_out.c1_m, phase_out.c2_m);
+	dev_info(mdev->dev, "c0_l = %d, c1_l = %d, c2_l = %d\n",
+		 phase_out.c0_l, phase_out.c1_l, phase_out.c2_l);
+	dev_info(mdev->dev, "c3_m = %d, c3_h = %d\n",
+		 phase_out.c3_m, phase_out.c3_h);
+}
+
 void mt7915_mcu_rx_bf_event(struct mt7915_dev *dev, struct sk_buff *skb)
 {
 #define BF_STATUS_PFMU_TAG		16
 #define BF_STATUS_STA_REC		20
+#define BF_STATUS_CAL_PHASE		21
 #define BF_STATUS_PFMU_TAG_OFFS		8
 	struct mt7915_bf_status_hdr *hdr;
 
@@ -499,13 +577,11 @@ void mt7915_mcu_rx_bf_event(struct mt7915_dev *dev, struct sk_buff *skb)
 
 	switch (hdr->format_id) {
 	case BF_STATUS_PFMU_TAG:
-		if (skb->len < BF_STATUS_PFMU_TAG_OFFS +
-			       sizeof(struct mt7915_pfmu_tag))
+		if (skb->len < BF_STATUS_PFMU_TAG_OFFS + sizeof(struct mt7915_pfmu_tag))
 			return;
 
 		skb_pull(skb, BF_STATUS_PFMU_TAG_OFFS);
-		mt7915_mcu_dump_txbf_pfmu_tag(dev,
-					  (struct mt7915_pfmu_tag *)skb->data);
+		mt7915_mcu_dump_txbf_pfmu_tag(dev, (struct mt7915_pfmu_tag *)skb->data);
 		break;
 	case BF_STATUS_STA_REC:
 		/* the status buffer does not contain the tag and len fields */
@@ -516,13 +592,23 @@ void mt7915_mcu_rx_bf_event(struct mt7915_dev *dev, struct sk_buff *skb)
 		skb_push(skb, 4);
 		mt7915_mcu_dump_txbf_sta_rec(dev, (struct sta_rec_bf *)skb->data);
 		break;
+	case BF_STATUS_CAL_PHASE:
+		mt7915_mcu_dump_txbf_cal_phase(dev, (struct mt7915_ibf_cal_info *)skb->data);
+		break;
 	default:
+		dev_err(dev->mt76.dev, "Invalid format id %d\n", hdr->format_id);
 		break;
 	}
+
+	wake_up(&dev->mt76.tx_wait);
 }
 
 int mt7915_mcu_bf_pfmu_tag_read(struct mt7915_phy *phy, u8 pfmu_id, bool bfer)
 {
+#ifdef CONFIG_NL80211_TESTMODE
+	struct mt76_testmode_data *td = &phy->mt76->test;
+	struct mt7915_pfmu_tag *tag = td->txbf.pfmu_tag;
+#endif
 	struct mt7915_dev *dev = phy->dev;
 	struct {
 		u8 format_id;
@@ -530,11 +616,17 @@ int mt7915_mcu_bf_pfmu_tag_read(struct mt7915_phy *phy, u8 pfmu_id, bool bfer)
 		u8 bfer;
 		u8 dbdc_idx;
 	} __packed req = {
-		.format_id = MT_BF_PFMU_TAG_READ,
+		.format_id = BF_PFMU_TAG_READ,
 		.pfmu_id = pfmu_id,
 		.bfer = bfer,
 		.dbdc_idx = phy->mt76->band_idx,
 	};
+
+#ifdef CONFIG_NL80211_TESTMODE
+	/* Reset to 0 for mt7915_tm_txbf_profile_tag_write wait_event */
+	if (tag)
+		SET_T1(PFMU_IDX, 0, 0);
+#endif
 
 	return mt76_mcu_send_msg(&dev->mt76, MCU_EXT_CMD(TXBF_ACTION), &req,
 				 sizeof(req), false);
@@ -549,7 +641,7 @@ int mt7915_mcu_bf_starec_read(struct mt7915_phy *phy, u16 wlan_idx)
 		u8 wlan_idx_hi;
 		u8 rsv[5];
 	} __packed req = {
-		.action = MT_BF_STA_REC_READ,
+		.action = BF_STA_REC_READ,
 		.wlan_idx_lo = to_wcid_lo(wlan_idx),
 		.wlan_idx_hi = to_wcid_hi(wlan_idx),
 	};
@@ -557,3 +649,4 @@ int mt7915_mcu_bf_starec_read(struct mt7915_phy *phy, u16 wlan_idx)
 	return mt76_mcu_send_msg(&dev->mt76, MCU_EXT_CMD(TXBF_ACTION), &req,
 				 sizeof(req), false);
 }
+#endif

@@ -112,7 +112,7 @@ mt7915_implicit_txbf_set(void *data, u64 val)
 	 */
 	dev->ibf = !!val;
 
-	return mt7915_mcu_set_txbf(dev, MT_BF_TYPE_UPDATE);
+	return mt7915_mcu_set_txbf(dev, BF_TYPE_UPDATE);
 }
 
 static int

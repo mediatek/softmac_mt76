@@ -17,9 +17,9 @@ enum mt7915_eeprom_field {
 	MT_EE_MAC_ADDR =	0x004,
 	MT_EE_MAC_ADDR2 =	0x00a,
 	MT_EE_DDIE_FT_VERSION =	0x050,
-	MT_EE_DO_PRE_CAL =	0x062,
+	MT_EE_DO_PRECAL =	0x062,
 	MT_EE_WIFI_CONF =	0x190,
-	MT_EE_DO_PRE_CAL_V2 =	0x19a,
+	MT_EE_DO_PRECAL_V2 =	0x19a,
 	MT_EE_RATE_DELTA_2G =	0x252,
 	MT_EE_RATE_DELTA_5G =	0x29d,
 	MT_EE_TX0_POWER_2G =	0x2fc,
@@ -45,14 +45,6 @@ enum mt7915_eeprom_field {
 #define MT_EE_WIFI_CAL_DPD_6G			BIT(3)
 #define MT_EE_WIFI_CAL_DPD			GENMASK(3, 1)
 #define MT_EE_CAL_UNIT				1024
-#define MT_EE_CAL_GROUP_SIZE_7915		(49 * MT_EE_CAL_UNIT + 16)
-#define MT_EE_CAL_GROUP_SIZE_7916		(54 * MT_EE_CAL_UNIT + 16)
-#define MT_EE_CAL_GROUP_SIZE_7975		(54 * MT_EE_CAL_UNIT + 16)
-#define MT_EE_CAL_GROUP_SIZE_7976		(94 * MT_EE_CAL_UNIT + 16)
-#define MT_EE_CAL_GROUP_SIZE_7916_6G		(94 * MT_EE_CAL_UNIT + 16)
-#define MT_EE_CAL_GROUP_SIZE_7981		(144 * MT_EE_CAL_UNIT + 16)
-#define MT_EE_CAL_DPD_SIZE_V1			(54 * MT_EE_CAL_UNIT)
-#define MT_EE_CAL_DPD_SIZE_V2			(300 * MT_EE_CAL_UNIT)
 
 #define MT_EE_WIFI_CONF0_TX_PATH		GENMASK(2, 0)
 #define MT_EE_WIFI_CONF0_RX_PATH		GENMASK(5, 3)
@@ -115,10 +107,10 @@ enum mt7915_sku_rate_group {
 };
 
 enum mt7915_eeprom_mode {
-	DEFAULT_BIN_MODE,
-	EFUSE_MODE,
-	FLASH_MODE,
-	BIN_FILE_MODE,
+	EEPROM_MODE_DEFAULT_BIN,
+	EEPROM_MODE_EFUSE,
+	EEPROM_MODE_FLASH,
+	EEPROM_MODE_BIN,
 };
 
 static inline int
@@ -178,36 +170,44 @@ mt7915_tssi_enabled(struct mt7915_dev *dev, enum nl80211_band band)
 		return val & MT_EE_WIFI_CONF7_TSSI0_5G;
 }
 
-static inline u32
-mt7915_get_cal_group_size(struct mt7915_dev *dev)
-{
-	u8 *eep = dev->mt76.eeprom.data;
-	u32 val;
+enum mt7915_precal_rev {
+	GROUP_SIZE,
+	ADCDCOC_SIZE,
+	DPD_PER_CH_SIZE,
+};
 
-	if (is_mt7915(&dev->mt76)) {
-		return MT_EE_CAL_GROUP_SIZE_7915;
-	} else if (is_mt7916(&dev->mt76)) {
-		val = eep[MT_EE_WIFI_CONF + 1];
-		val = FIELD_GET(MT_EE_WIFI_CONF0_BAND_SEL, val);
-		return (val == MT_EE_V2_BAND_SEL_6GHZ) ? MT_EE_CAL_GROUP_SIZE_7916_6G :
-							 MT_EE_CAL_GROUP_SIZE_7916;
-	} else if (is_mt7981(&dev->mt76)) {
-		return MT_EE_CAL_GROUP_SIZE_7981;
-	} else if (mt7915_check_adie(dev, false)) {
-		return MT_EE_CAL_GROUP_SIZE_7976;
-	} else {
-		return MT_EE_CAL_GROUP_SIZE_7975;
-	}
-}
+static const u32 mt7915_precal_rev[] = {
+	[GROUP_SIZE] =				49 * MT_EE_CAL_UNIT,
+	[ADCDCOC_SIZE] =			16,
+	[DPD_PER_CH_SIZE] =			2 * MT_EE_CAL_UNIT,
+};
 
-static inline u32
-mt7915_get_cal_dpd_size(struct mt7915_dev *dev)
-{
-	if (is_mt7915(&dev->mt76))
-		return MT_EE_CAL_DPD_SIZE_V1;
-	else
-		return MT_EE_CAL_DPD_SIZE_V2;
-}
+static const u32 mt7916_precal_rev[] = {
+	[GROUP_SIZE] =				54 * MT_EE_CAL_UNIT,
+	[ADCDCOC_SIZE] =			16,
+	[DPD_PER_CH_SIZE] =			3 * MT_EE_CAL_UNIT,
+};
+
+static const u32 mt7916_precal_rev_26g[] = {
+	[GROUP_SIZE] =				94 * MT_EE_CAL_UNIT,
+	[ADCDCOC_SIZE] =			16,
+	[DPD_PER_CH_SIZE] =			3 * MT_EE_CAL_UNIT,
+};
+
+static const u32 mt7981_precal_rev[] = {
+	[GROUP_SIZE] =				144 * MT_EE_CAL_UNIT,
+	[ADCDCOC_SIZE] =			16,
+	[DPD_PER_CH_SIZE] =			3 * MT_EE_CAL_UNIT,
+};
+
+#define PRECAL(id)				(dev->precal.rev[(id)])
+
+extern const struct ieee80211_channel dpd_2g_ch_list_bw20[];
+extern const struct ieee80211_channel dpd_5g_ch_list_bw20_7915[];
+extern const struct ieee80211_channel dpd_5g_ch_list_bw20[];
+extern const struct ieee80211_channel dpd_5g_ch_list_bw160[];
+extern const struct ieee80211_channel dpd_6g_ch_list_bw20[];
+extern const struct ieee80211_channel dpd_6g_ch_list_bw160[];
 
 extern const u8 mt7915_sku_group_len[MAX_SKU_RATE_GROUP_NUM];
 

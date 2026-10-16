@@ -6,6 +6,7 @@
 #define __MT76_TESTMODE_H
 
 #define MT76_TM_TIMEOUT			10
+#define MT76_TM_TX_QUEUED_LIMIT		100
 #define MT76_TM_EEPROM_BLOCK_SIZE	16
 
 #define MT76_TM_MAX_IPG			591981
@@ -41,7 +42,7 @@ static int mt76_tm_get_##type(struct nlattr *attr, type *dest, type min, type ma
  * @MT76_TM_ATTR_SKU_EN: config txpower sku is enabled or disabled in testmode (u8)
  * @MT76_TM_ATTR_TX_COUNT: configured number of frames to send when setting
  *	state to MT76_TM_STATE_TX_FRAMES (u32)
- * @MT76_TM_ATTR_TX_LENGTH: packet tx mpdu length (u32)
+ * @MT76_TM_ATTR_TX_LENGTH: packet tx length (u32)
  * @MT76_TM_ATTR_TX_RATE_MODE: packet tx mode (u8, see &enum mt76_testmode_tx_mode)
  * @MT76_TM_ATTR_TX_RATE_NSS: packet tx number of spatial streams (u8)
  * @MT76_TM_ATTR_TX_RATE_IDX: packet tx rate/MCS index (u8)
@@ -61,10 +62,6 @@ static int mt76_tm_get_##type(struct nlattr *attr, type *dest, type min, type ma
  *
  * @MT76_TM_ATTR_STATS: statistics (nested, see &enum mt76_testmode_stats_attr)
  *
- * @MT76_TM_ATTR_PRECAL: pre-cal data (u8)
- * @MT76_TM_ATTR_PRECAL_INFO: group size, dpd size, dpd_info, transmit size,
- *	eeprom cal indicator (u32), dpd_info = [dpd_per_chan_size, chan_num_2g,
- *	chan_num_5g, chan_num_6g]
  * @MT76_TM_ATTR_TX_SPE_IDX: tx spatial extension index (u8)
  *
  * @MT76_TM_ATTR_TX_DUTY_CYCLE: packet tx duty cycle (u8)
@@ -344,8 +341,8 @@ enum mt76_testmode_rx_attr {
  * @MT76_TM_STATE_TX_FRAMES: send a fixed number of test frames
  * @MT76_TM_STATE_RX_FRAMES: receive packets and keep statistics
  * @MT76_TM_STATE_TX_CONT: waveform tx without time gap
- * @MT76_TM_STATE_GROUP_PREK: start group pre-calibration
- * @MT76_TM_STATE_GROUP_PREK_CLEAN: clear the data group pre-calibration
+ * @MT76_TM_STATE_GROUP_PRECAL: start group pre-calibration
+ * @MT76_TM_STATE_GROUP_PRECAL_CLEAN: clear the data group pre-calibration
  * @MT76_TM_STATE_DPD_2G: start 2G DPD pre-calibration
  * @MT76_TM_STATE_DPD_5G: start 5G DPD pre-calibration
  * @MT76_TM_STATE_DPD_6G: start 6G DPD pre-calibration
@@ -363,8 +360,8 @@ enum mt76_testmode_state {
 	MT76_TM_STATE_TX_FRAMES,
 	MT76_TM_STATE_RX_FRAMES,
 	MT76_TM_STATE_TX_CONT,
-	MT76_TM_STATE_GROUP_PREK,
-	MT76_TM_STATE_GROUP_PREK_CLEAN,
+	MT76_TM_STATE_GROUP_PRECAL,
+	MT76_TM_STATE_GROUP_PRECAL_CLEAN,
 	MT76_TM_STATE_DPD_2G,
 	MT76_TM_STATE_DPD_5G,
 	MT76_TM_STATE_DPD_6G,
@@ -525,6 +522,27 @@ enum mt76_testmode_txbf_act {
 	/* keep last */
 	NUM_MT76_TM_TXBF_ACT,
 	MT76_TM_TXBF_ACT_MAX = NUM_MT76_TM_TXBF_ACT - 1,
+};
+
+/**
+ * enum mt76_testmode_ipi_antenna - specify antenna index for ipi count
+ *
+ * @MT76_TM_IPI_ANTENNA_0: use antenna 0 to accumulate ipi count
+ * @MT76_TM_IPI_ANTENNA_1: use antenna 1 to accumulate ipi count
+ * @MT76_TM_IPI_ANTENNA_2: use antenna 2 to accumulate ipi count
+ * @MT76_TM_IPI_ANTENNA_3: use antenna 3 to accumulate ipi count
+ * @MT76_TM_IPI_ANTENNA_ALL: use all antenna to accumulate ipi count
+ */
+enum mt76_testmode_ipi_antenna {
+	MT76_TM_IPI_ANTENNA_0,
+	MT76_TM_IPI_ANTENNA_1,
+	MT76_TM_IPI_ANTENNA_2,
+	MT76_TM_IPI_ANTENNA_3,
+	MT76_TM_IPI_ANTENNA_ALL,
+
+	/* keep last */
+	NUM_MT76_TM_IPI_ANTENNA,
+	MT76_TM_IPI_ANTENNA_MAX = NUM_MT76_TM_IPI_ANTENNA - 1,
 };
 
 #define LIST_SEG_MAX_NUM	100

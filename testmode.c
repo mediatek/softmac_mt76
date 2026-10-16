@@ -73,47 +73,134 @@ MT76_TM_NLA_GET(u8)
 MT76_TM_NLA_GET(u16)
 MT76_TM_NLA_GET(u32)
 
-void mt76_testmode_tx_pending(struct mt76_phy *phy)
+u8 mt76_testmode_get_offchan_center(struct cfg80211_chan_def *chandef)
+{
+	static const u8 bw40[] = {
+		36, 44, 52, 60, 100, 108, 116, 124, 132, 140, 149, 157, 165, 173
+	};
+	static const u8 bw80[] = {
+		36, 52, 100, 116, 132, 149, 165
+	};
+	static const u8 bw160[] = {
+		36, 100, 149
+	};
+	const u8 *channels;
+	u8 i, size;
+	u16 chan;
+	int mhz;
+
+	if (!chandef->chan || chandef->chan->band != NL80211_BAND_5GHZ)
+		return 0;
+
+	chan = chandef->chan->hw_value;
+	mhz = nl80211_chan_width_to_mhz(chandef->width);
+	switch (chandef->width) {
+	case NL80211_CHAN_WIDTH_40:
+		channels = bw40;
+		size = ARRAY_SIZE(bw40);
+		break;
+	case NL80211_CHAN_WIDTH_80:
+		channels = bw80;
+		size = ARRAY_SIZE(bw80);
+		break;
+	case NL80211_CHAN_WIDTH_160:
+		channels = bw160;
+		size = ARRAY_SIZE(bw160);
+		break;
+	case NL80211_CHAN_WIDTH_20:
+	default:
+		return chan;
+	}
+
+	for (i = 0; i < size; i++)
+		if (chan >= channels[i] && chan < channels[i] + mhz / 5)
+			break;
+
+	if (i == size)
+		return chan;
+
+	return channels[i] + mhz / 10 - 2;
+}
+EXPORT_SYMBOL(mt76_testmode_get_offchan_center);
+
+static void
+mt76_testmode_queue_tx(struct mt76_phy *phy, struct mt76_wcid *wcid,
+		       struct sk_buff *skb, struct mt76_queue *q, int qid,
+		       u32 limit)
 {
 	struct mt76_testmode_data *td = &phy->test;
 	struct mt76_dev *dev = phy->dev;
-	struct mt76_wcid *wcid = &dev->global_wcid;
-	struct sk_buff *skb = td->tx_skb;
-	struct mt76_queue *q;
-	u16 tx_queued_limit;
-	int qid;
+	u32 count = limit;
 
-	if (!skb || !td->tx_pending)
-		return;
-
-	qid = skb_get_queue_mapping(skb);
-	q = phy->q_tx[qid];
-
-	tx_queued_limit = td->tx_queued_limit ? td->tx_queued_limit : 1000;
-
-	spin_lock_bh(&q->lock);
-
-	while (td->tx_pending > 0 &&
-	       td->tx_queued - td->tx_done < tx_queued_limit &&
-	       q->queued < q->ndesc / 2) {
+	while (td->tx_pending > 0 && count && q->queued < q->ndesc / 2) {
 		int ret;
+
+		/* the previous queued packets have not been done */
+		if (td->tx_rate_mode != MT76_TM_TX_MODE_HE_MU &&
+		    td->tx_queued - td->tx_done >= limit)
+			break;
 
 		ret = dev->queue_ops->tx_queue_skb(phy, q, qid, skb_get(skb),
 						   wcid, NULL);
 		if (ret < 0)
 			break;
 
-		td->tx_pending--;
+		count--;
+
+		/* tx_count == UINT_MAX for continuous tx */
+		if (td->tx_count != UINT_MAX)
+			td->tx_pending--;
 		td->tx_queued++;
 	}
 
-	dev->queue_ops->kick(dev, q);
+	if (count < limit)
+		dev->queue_ops->kick(dev, q);
+}
 
+void mt76_testmode_tx_pending(struct mt76_phy *phy)
+{
+	struct mt76_testmode_data *td = &phy->test;
+	struct mt76_testmode_entry_data *ed;
+	struct mt76_wcid *wcid;
+	struct mt76_queue *q;
+	u32 tx_queued_limit;
+	bool is_mu;
+	u32 remain;
+	int qid;
+
+	if (!td->tx_pending || mt76_testmode_offload(phy->dev))
+		return;
+
+	is_mu = (td->tx_rate_mode == MT76_TM_TX_MODE_HE_MU) && td->cur_entry;
+	tx_queued_limit = td->tx_queued_limit ?: MT76_TM_TX_QUEUED_LIMIT;
+	wcid = td->cur_entry ?: &phy->dev->global_wcid;
+	ed = mt76_testmode_entry_data(phy, wcid);
+	if (!ed || !ed->tx_skb)
+		return;
+
+	qid = skb_get_queue_mapping(ed->tx_skb);
+	q = phy->q_tx[qid];
+
+	/* allow only one pending packet per entry at a time
+	 * for the firmware to generate an MU packet
+	 */
+	remain = is_mu ? 1 : td->tx_pending;
+	if (remain < tx_queued_limit)
+		tx_queued_limit = remain;
+
+	spin_lock_bh(&q->lock);
+	mt76_testmode_queue_tx(phy, wcid, ed->tx_skb, q, qid, tx_queued_limit);
 	spin_unlock_bh(&q->lock);
+
+	if (is_mu && td->tx_pending) {
+		td->cur_entry = list_next_entry_circular(td->cur_entry,
+							 &td->tm_entry_list, list);
+		mt76_worker_schedule(&phy->dev->tx_worker);
+	}
 }
 
 static u32
-mt76_testmode_max_mpdu_len(struct mt76_phy *phy, u8 tx_rate_mode)
+mt76_testmode_max_tx_len(struct mt76_phy *phy, u8 tx_rate_mode)
 {
 	switch (tx_rate_mode) {
 	case MT76_TM_TX_MODE_HT:
@@ -140,15 +227,31 @@ mt76_testmode_max_mpdu_len(struct mt76_phy *phy, u8 tx_rate_mode)
 }
 
 static void
-mt76_testmode_free_skb(struct mt76_phy *phy)
+mt76_testmode_free_skb(struct sk_buff **tx_skb)
 {
-	struct mt76_testmode_data *td = &phy->test;
+	if (!(*tx_skb))
+		return;
 
-	dev_kfree_skb(td->tx_skb);
-	td->tx_skb = NULL;
+	dev_kfree_skb(*tx_skb);
+	*tx_skb = NULL;
 }
 
-int mt76_testmode_alloc_skb(struct mt76_phy *phy, u32 len)
+static void
+mt76_testmode_free_skb_all(struct mt76_phy *phy)
+{
+	struct mt76_testmode_data *td = &phy->test;
+	struct mt76_testmode_entry_data *ed = &td->ed;
+	struct mt76_wcid *wcid;
+
+	mt76_testmode_free_skb(&ed->tx_skb);
+
+	mt76_tm_for_each_entry(phy, wcid, ed)
+		mt76_testmode_free_skb(&ed->tx_skb);
+}
+
+static int
+mt76_testmode_alloc_skb(struct mt76_phy *phy, u32 len,
+			struct sk_buff **tx_skb, u8 (*addr)[ETH_ALEN])
 {
 #define MT_TXP_MAX_LEN	4095
 	u16 fc = IEEE80211_FTYPE_DATA | IEEE80211_STYPE_DATA |
@@ -160,7 +263,7 @@ int mt76_testmode_alloc_skb(struct mt76_phy *phy, u32 len)
 	u32 max_len, head_len;
 	int nfrags, i;
 
-	max_len = mt76_testmode_max_mpdu_len(phy, td->tx_rate_mode);
+	max_len = mt76_testmode_max_tx_len(phy, td->tx_rate_mode);
 	if (len > max_len)
 		len = max_len;
 	else if (len < sizeof(struct ieee80211_hdr))
@@ -169,7 +272,8 @@ int mt76_testmode_alloc_skb(struct mt76_phy *phy, u32 len)
 	nfrags = len / MT_TXP_MAX_LEN;
 	head_len = nfrags ? MT_TXP_MAX_LEN : len;
 
-	if (len > IEEE80211_MAX_FRAME_LEN)
+	if (len > IEEE80211_MAX_FRAME_LEN ||
+	    td->tx_rate_mode == MT76_TM_TX_MODE_HE_MU)
 		fc |= IEEE80211_STYPE_QOS_DATA;
 
 	head = alloc_skb(head_len, GFP_KERNEL);
@@ -178,9 +282,10 @@ int mt76_testmode_alloc_skb(struct mt76_phy *phy, u32 len)
 
 	hdr = __skb_put_zero(head, sizeof(*hdr));
 	hdr->frame_control = cpu_to_le16(fc);
-	memcpy(hdr->addr1, td->addr[0], ETH_ALEN);
-	memcpy(hdr->addr2, td->addr[1], ETH_ALEN);
-	memcpy(hdr->addr3, td->addr[2], ETH_ALEN);
+
+	memcpy(hdr->addr1, addr[0], ETH_ALEN);
+	memcpy(hdr->addr2, addr[1], ETH_ALEN);
+	memcpy(hdr->addr3, addr[2], ETH_ALEN);
 	skb_set_queue_mapping(head, IEEE80211_AC_BE);
 	get_random_bytes(__skb_put(head, head_len - sizeof(*hdr)),
 			 head_len - sizeof(*hdr));
@@ -204,7 +309,7 @@ int mt76_testmode_alloc_skb(struct mt76_phy *phy, u32 len)
 
 		frag = alloc_skb(frag_len, GFP_KERNEL);
 		if (!frag) {
-			mt76_testmode_free_skb(phy);
+			mt76_testmode_free_skb(tx_skb);
 			dev_kfree_skb(head);
 			return -ENOMEM;
 		}
@@ -217,12 +322,102 @@ int mt76_testmode_alloc_skb(struct mt76_phy *phy, u32 len)
 		frag_tail = &(*frag_tail)->next;
 	}
 
-	mt76_testmode_free_skb(phy);
-	td->tx_skb = head;
+	mt76_testmode_free_skb(tx_skb);
+	*tx_skb = head;
 
 	return 0;
 }
-EXPORT_SYMBOL(mt76_testmode_alloc_skb);
+
+int mt76_testmode_init_skb(struct mt76_phy *phy, u32 len,
+			   struct sk_buff **tx_skb, u8 (*addr)[ETH_ALEN])
+{
+	struct mt76_testmode_data *td = &phy->test;
+	struct ieee80211_tx_info *info;
+	struct ieee80211_tx_rate *rate;
+	u8 max_nss = hweight16(phy->chainmask);
+	int ret;
+
+	ret = mt76_testmode_alloc_skb(phy, len, tx_skb, addr);
+	if (ret)
+		return ret;
+
+	if (td->tx_rate_mode > MT76_TM_TX_MODE_VHT)
+		goto out;
+
+	if (td->tx_antenna_mask)
+		max_nss = min_t(u8, max_nss, hweight8(td->tx_antenna_mask));
+
+	info = IEEE80211_SKB_CB(*tx_skb);
+	rate = &info->control.rates[0];
+	rate->count = 1;
+	rate->idx = td->tx_rate_idx;
+
+	switch (td->tx_rate_mode) {
+	case MT76_TM_TX_MODE_OFDM:
+		rate->idx += 4;
+		break;
+	case MT76_TM_TX_MODE_HT:
+		rate->flags |= IEEE80211_TX_RC_MCS;
+		break;
+	case MT76_TM_TX_MODE_VHT:
+		ieee80211_rate_set_vht(rate, td->tx_rate_idx, td->tx_rate_nss);
+		rate->flags |= IEEE80211_TX_RC_VHT_MCS;
+		break;
+	default:
+		break;
+	}
+
+	if (td->tx_rate_sgi)
+		rate->flags |= IEEE80211_TX_RC_SHORT_GI;
+
+	if (td->tx_rate_ldpc)
+		info->flags |= IEEE80211_TX_CTL_LDPC;
+
+	if (td->tx_rate_stbc)
+		info->flags |= IEEE80211_TX_CTL_STBC;
+
+	if (td->tx_rate_mode >= MT76_TM_TX_MODE_HT) {
+		switch (phy->chandef.width) {
+		case NL80211_CHAN_WIDTH_40:
+			rate->flags |= IEEE80211_TX_RC_40_MHZ_WIDTH;
+			break;
+		case NL80211_CHAN_WIDTH_80:
+			rate->flags |= IEEE80211_TX_RC_80_MHZ_WIDTH;
+			break;
+		case NL80211_CHAN_WIDTH_80P80:
+		case NL80211_CHAN_WIDTH_160:
+			rate->flags |= IEEE80211_TX_RC_160_MHZ_WIDTH;
+			break;
+		default:
+			break;
+		}
+	}
+out:
+	return 0;
+}
+EXPORT_SYMBOL(mt76_testmode_init_skb);
+
+void mt76_testmode_tear_down(struct mt76_phy *phy)
+{
+	struct mt76_testmode_data *td = &phy->test;
+	struct mt76_dev *dev = phy->dev;
+
+	mt76_testmode_free_skb_all(phy);
+	kfree(phy->lists);
+	phy->lists = NULL;
+	phy->seg_num = 0;
+	devm_kfree(dev->dev, td->last_rx.rcpi);
+	devm_kfree(dev->dev, td->last_rx.rssi);
+	devm_kfree(dev->dev, td->last_rx.ib_rssi);
+	devm_kfree(dev->dev, td->last_rx.wb_rssi);
+	devm_kfree(dev->dev, td->sta_ru_info);
+	devm_kfree(dev->dev, td->txbf.pfmu_data);
+	devm_kfree(dev->dev, td->txbf.pfmu_tag);
+	devm_kfree(dev->dev, td->txcmd_vif);
+
+	memset(td, 0, sizeof(*td));
+}
+EXPORT_SYMBOL(mt76_testmode_tear_down);
 
 static bool
 mt76_testmode_tx_pp_bitmap_valid(struct mt76_phy *phy)
@@ -325,9 +520,9 @@ mt76_testmode_tx_config_check(struct mt76_phy *phy)
 	u32 max_tx_len;
 	int i;
 
-	max_tx_len = mt76_testmode_max_mpdu_len(phy, td->tx_rate_mode);
-	if (max_tx_len < td->tx_mpdu_len ||
-	    sizeof(struct ieee80211_hdr) > td->tx_mpdu_len) {
+	max_tx_len = mt76_testmode_max_tx_len(phy, td->tx_rate_mode);
+	if (max_tx_len < td->tx_length ||
+	    sizeof(struct ieee80211_hdr) > td->tx_length) {
 		type = INVALID_TYPE_TX_LEN;
 		goto fail;
 	}
@@ -386,6 +581,9 @@ mt76_testmode_tx_config_check(struct mt76_phy *phy)
 		break;
 	case MT76_TM_TX_MODE_HE_TB:
 	case MT76_TM_TX_MODE_HE_MU:
+		if (!mt76_testmode_offload(dev))
+			break;
+
 		if (!td->ru_sta_num) {
 			type = INVALID_TYPE_RU_STA_NUM;
 			goto fail;
@@ -394,8 +592,8 @@ mt76_testmode_tx_config_check(struct mt76_phy *phy)
 		for (i = 0; i < td->ru_sta_num; i++) {
 			struct mt76_sta_ru_info *ru_sta = &td->sta_ru_info[i];
 
-			if (max_tx_len < ru_sta->tx_mpdu_len ||
-			    sizeof(struct ieee80211_hdr) > ru_sta->tx_mpdu_len) {
+			if (max_tx_len < ru_sta->tx_length ||
+			    sizeof(struct ieee80211_hdr) > ru_sta->tx_length) {
 				type = INVALID_TYPE_TX_LEN;
 				goto fail;
 			}
@@ -443,8 +641,8 @@ mt76_testmode_tx_config_check(struct mt76_phy *phy)
 		for (i = 0; i < td->ru_sta_num; i++) {
 			struct mt76_sta_ru_info *ru_sta = &td->sta_ru_info[i];
 
-			if (max_tx_len < ru_sta->tx_mpdu_len ||
-			    sizeof(struct ieee80211_hdr) > ru_sta->tx_mpdu_len) {
+			if (max_tx_len < ru_sta->tx_length ||
+			    sizeof(struct ieee80211_hdr) > ru_sta->tx_length) {
 				type = INVALID_TYPE_TX_LEN;
 				goto fail;
 			}
@@ -481,10 +679,8 @@ fail:
 static int
 mt76_testmode_tx_init(struct mt76_phy *phy)
 {
-	struct mt76_testmode_data *td = &phy->test;
-	struct ieee80211_tx_info *info;
-	struct ieee80211_tx_rate *rate;
-	u8 max_nss = hweight8(phy->antenna_mask);
+	struct mt76_testmode_entry_data *ed;
+	struct mt76_wcid *wcid;
 	int ret;
 
 	ret = mt76_testmode_tx_config_check(phy);
@@ -494,67 +690,13 @@ mt76_testmode_tx_init(struct mt76_phy *phy)
 	if (mt76_testmode_offload(phy->dev))
 		return 0;
 
-	ret = mt76_testmode_alloc_skb(phy, td->tx_mpdu_len);
-	if (ret)
-		return ret;
-
-	if (td->tx_rate_mode > MT76_TM_TX_MODE_VHT)
-		goto out;
-
-	if (td->tx_antenna_mask)
-		max_nss = min_t(u8, max_nss, hweight8(td->tx_antenna_mask));
-
-	info = IEEE80211_SKB_CB(td->tx_skb);
-	rate = &info->control.rates[0];
-	rate->count = 1;
-	rate->idx = td->tx_rate_idx;
-
-	switch (td->tx_rate_mode) {
-	case MT76_TM_TX_MODE_CCK:
-		break;
-	case MT76_TM_TX_MODE_OFDM:
-		if (phy->chandef.chan->band != NL80211_BAND_2GHZ)
-			break;
-
-		rate->idx += 4;
-		break;
-	case MT76_TM_TX_MODE_HT:
-		rate->flags |= IEEE80211_TX_RC_MCS;
-		break;
-	case MT76_TM_TX_MODE_VHT:
-		ieee80211_rate_set_vht(rate, td->tx_rate_idx, td->tx_rate_nss);
-		rate->flags |= IEEE80211_TX_RC_VHT_MCS;
-		break;
-	default:
-		break;
+	mt76_tm_for_each_entry(phy, wcid, ed) {
+		ret = mt76_testmode_init_skb(phy, ed->tx_length,
+					     &ed->tx_skb, ed->addr);
+		if (ret)
+			return ret;
 	}
 
-	if (td->tx_rate_sgi)
-		rate->flags |= IEEE80211_TX_RC_SHORT_GI;
-
-	if (td->tx_rate_ldpc)
-		info->flags |= IEEE80211_TX_CTL_LDPC;
-
-	if (td->tx_rate_stbc)
-		info->flags |= IEEE80211_TX_CTL_STBC;
-
-	if (td->tx_rate_mode >= MT76_TM_TX_MODE_HT) {
-		switch (phy->chandef.width) {
-		case NL80211_CHAN_WIDTH_40:
-			rate->flags |= IEEE80211_TX_RC_40_MHZ_WIDTH;
-			break;
-		case NL80211_CHAN_WIDTH_80:
-			rate->flags |= IEEE80211_TX_RC_80_MHZ_WIDTH;
-			break;
-		case NL80211_CHAN_WIDTH_80P80:
-		case NL80211_CHAN_WIDTH_160:
-			rate->flags |= IEEE80211_TX_RC_160_MHZ_WIDTH;
-			break;
-		default:
-			break;
-		}
-	}
-out:
 	return 0;
 }
 
@@ -567,9 +709,14 @@ mt76_testmode_tx_start(struct mt76_phy *phy)
 	td->tx_queued = 0;
 	td->tx_done = 0;
 	td->tx_pending = td->tx_count;
+	if (mt76_testmode_offload(dev))
+		return;
 
-	if (!mt76_testmode_offload(dev))
-		mt76_worker_schedule(&dev->tx_worker);
+	if (td->entry_num)
+		td->cur_entry = list_first_entry(&td->tm_entry_list,
+						 struct mt76_wcid, list);
+
+	mt76_worker_schedule(&dev->tx_worker);
 }
 
 static void
@@ -592,7 +739,7 @@ mt76_testmode_tx_stop(struct mt76_phy *phy)
 	wait_event_timeout(dev->tx_wait, td->tx_done == td->tx_queued,
 			   MT76_TM_TIMEOUT * HZ);
 
-	mt76_testmode_free_skb(phy);
+	mt76_testmode_free_skb_all(phy);
 }
 
 static void
@@ -601,10 +748,10 @@ mt76_testmode_init_defaults(struct mt76_phy *phy)
 	struct mt76_testmode_data *td = &phy->test;
 	u8 addr[ETH_ALEN] = {0x00, 0x11, 0x22, 0xaa, 0xbb, 0xcc + phy->band_idx};
 
-	if (td->tx_mpdu_len > 0)
+	if (td->tx_length > 0)
 		return;
 
-	td->tx_mpdu_len = 1024;
+	td->tx_length = 1024;
 	td->tx_len_mode = MT76_TM_TX_LEN_MODE_LENGTH;
 	td->tx_count = 1;
 	td->tx_rate_mode = MT76_TM_TX_MODE_OFDM;
@@ -613,8 +760,12 @@ mt76_testmode_init_defaults(struct mt76_phy *phy)
 	td->tx_pp_bitmap = MT76_TM_NO_PUNCTURED;
 	td->tx_ipg = 50;
 
-	/* rx stat user config */
-	td->aid = 1;
+	td->ipi_antenna_idx = MT76_TM_IPI_ANTENNA_ALL;
+
+	/* default rx stat user config for offload mode */
+	if (mt76_testmode_offload(phy->dev))
+		td->aid = 1;
+	td->mu_aid = 1;
 
 	/* Qos Data */
 	td->fc = 0x88;
@@ -625,7 +776,49 @@ mt76_testmode_init_defaults(struct mt76_phy *phy)
 	memcpy(td->addr[0], addr, ETH_ALEN);
 	memcpy(td->addr[1], addr, ETH_ALEN);
 	memcpy(td->addr[2], addr, ETH_ALEN);
+
+	INIT_LIST_HEAD(&td->tm_entry_list);
 }
+
+int mt76_testmode_alloc_last_rx(struct mt76_phy *phy, u16 path)
+{
+	struct mt76_testmode_data *td = &phy->test;
+	struct mt76_dev *dev = phy->dev;
+
+	if (td->last_rx.path)
+		return 0;
+
+	td->last_rx.rcpi = devm_kzalloc(dev->dev, path, GFP_KERNEL);
+	if (!td->last_rx.rcpi)
+		goto free;
+
+	td->last_rx.rssi = devm_kzalloc(dev->dev, path, GFP_KERNEL);
+	if (!td->last_rx.rssi)
+		goto free;
+
+	td->last_rx.ib_rssi = devm_kzalloc(dev->dev, path, GFP_KERNEL);
+	if (!td->last_rx.ib_rssi)
+		goto free;
+
+	td->last_rx.wb_rssi = devm_kzalloc(dev->dev, path, GFP_KERNEL);
+	if (!td->last_rx.wb_rssi)
+		goto free;
+
+	td->last_rx.path = path;
+
+	return 0;
+
+free:
+	devm_kfree(dev->dev, td->last_rx.rcpi);
+	devm_kfree(dev->dev, td->last_rx.rssi);
+	devm_kfree(dev->dev, td->last_rx.ib_rssi);
+	devm_kfree(dev->dev, td->last_rx.wb_rssi);
+	memset(&td->last_rx, 0, sizeof(td->last_rx));
+
+	return -ENOMEM;
+
+}
+EXPORT_SYMBOL(mt76_testmode_alloc_last_rx);
 
 static int
 __mt76_testmode_set_state(struct mt76_phy *phy, enum mt76_testmode_state state)
@@ -634,8 +827,12 @@ __mt76_testmode_set_state(struct mt76_phy *phy, enum mt76_testmode_state state)
 	struct mt76_dev *dev = phy->dev;
 	int err;
 
-	if (prev_state == MT76_TM_STATE_TX_FRAMES && state != MT76_TM_STATE_ICAP)
+	if (prev_state == MT76_TM_STATE_TX_FRAMES && state != MT76_TM_STATE_ICAP) {
+		/* MU needs to clean hwq for free done event */
+		if (phy->test.tx_rate_mode == MT76_TM_TX_MODE_HE_MU)
+			dev->test_ops->set_state(phy, MT76_TM_STATE_IDLE);
 		mt76_testmode_tx_stop(phy);
+	}
 
 	if (state == MT76_TM_STATE_TX_FRAMES) {
 		err = mt76_testmode_tx_init(phy);
@@ -720,7 +917,7 @@ mt76_testmode_list_init_defaults(struct mt76_phy *phy, u8 seg_idx, u8 seg_type)
 		list->center_ch1 = phy->chandef.chan->hw_value;
 
 	/* tx settings */
-	list->tx_mpdu_len = 1024;
+	list->tx_length = 1024;
 	list->tx_count = 1000;
 	list->tx_power = 23;
 	list->tx_rate_mode = MT76_TM_TX_MODE_OFDM;
@@ -823,9 +1020,9 @@ mt76_testmode_set_list_mode(struct mt76_phy *phy, struct nlattr **tb)
 	    mt76_tm_get_u8(tb[MT76_TM_ATTR_LM_CENTER_CH], &list->center_ch1, min_ch, max_ch))
 		return -EINVAL;
 
-	if (mt76_tm_get_u16(tb[MT76_TM_ATTR_TX_LENGTH], &list->tx_mpdu_len,
+	if (mt76_tm_get_u16(tb[MT76_TM_ATTR_TX_LENGTH], &list->tx_length,
 			    sizeof(struct ieee80211_hdr),
-			    mt76_testmode_max_mpdu_len(phy, list->tx_rate_mode)))
+			    mt76_testmode_max_tx_len(phy, list->tx_rate_mode)))
 		return -EINVAL;
 
 	if (mt76_tm_get_u32(tb[MT76_TM_ATTR_TX_COUNT], &list->tx_count, 1, UINT_MAX) ||
@@ -930,7 +1127,7 @@ mt76_testmode_set_ru_sta(struct mt76_phy *phy, struct nlattr **tb)
 		/* the correct tx rate mode might not be set here,
 		 * so defer the tx length check to mt76_testmode_tx_config_check
 		 */
-		sta->tx_mpdu_len = nla_get_u16(tb[MT76_TM_ATTR_TX_LENGTH]);
+		sta->tx_length = nla_get_u16(tb[MT76_TM_ATTR_TX_LENGTH]);
 
 		if (dev->test_ops->set_sta_ru_info(phy, false))
 			goto out;
@@ -1098,6 +1295,8 @@ int mt76_testmode_cmd(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 	    mt76_tm_get_u8(tb[MT76_TM_ATTR_OFF_CH_SCAN_BW], &td->offchan_bw,
 			   NL80211_CHAN_WIDTH_20_NOHT, NL80211_CHAN_WIDTH_160) ||
 	    mt76_tm_get_u8(tb[MT76_TM_ATTR_IPI_THRESHOLD], &td->ipi_threshold, 0, 10) ||
+	    mt76_tm_get_u8(tb[MT76_TM_ATTR_IPI_ANTENNA_INDEX], &td->ipi_antenna_idx,
+			   MT76_TM_IPI_ANTENNA_0, MT76_TM_IPI_ANTENNA_ALL) ||
 	    mt76_tm_get_u8(tb[MT76_TM_ATTR_IPI_RESET], &td->ipi_reset, 0, 1) ||
 	    mt76_tm_get_u8(tb[MT76_TM_ATTR_FAST_CAL], &td->fast_cal,
 			   0, MT76_TM_FAST_CAL_TYPE_MAX) ||
@@ -1121,7 +1320,7 @@ int mt76_testmode_cmd(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 			   0, MT76_TM_TX_TONE_FREQ_OFFS_MAX))
 		goto out;
 
-	if (mt76_tm_get_u16(tb[MT76_TM_ATTR_TX_LENGTH], &td->tx_mpdu_len,
+	if (mt76_tm_get_u16(tb[MT76_TM_ATTR_TX_LENGTH], &td->tx_length,
 			    sizeof(struct ieee80211_hdr), USHRT_MAX) ||
 	    mt76_tm_get_u16(tb[MT76_TM_ATTR_FRAME_CONTROL], &td->fc, 0, 0xffff) ||
 	    mt76_tm_get_u16(tb[MT76_TM_ATTR_DURATION], &td->dur, 0, 0x7fff) ||
@@ -1134,7 +1333,7 @@ int mt76_testmode_cmd(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 	if (mt76_tm_get_u32(tb[MT76_TM_ATTR_TX_COUNT], &td->tx_count, 1, UINT_MAX) ||
 	    mt76_tm_get_u32(tb[MT76_TM_ATTR_TX_IPG], &td->tx_ipg, 0, MT76_TM_MAX_IPG) ||
 	    mt76_tm_get_u32(tb[MT76_TM_ATTR_FREQ_OFFSET], &td->freq_offset, 0, 127) ||
-	    mt76_tm_get_u32(tb[MT76_TM_ATTR_IPI_PERIOD], &td->ipi_period, 0, 10000) ||
+	    mt76_tm_get_u32(tb[MT76_TM_ATTR_IPI_PERIOD], &td->ipi_period, 1, 10000) ||
 	    mt76_tm_get_u32(tb[MT76_TM_ATTR_TX_TIME], &td->tx_time,
 			    0, MT76_TM_MAX_PPDU_TX_TIME) ||
 	    mt76_tm_get_u32(tb[MT76_TM_ATTR_RX_FILTER], &td->rx_filter,
@@ -1535,18 +1734,6 @@ int mt76_testmode_dump(struct ieee80211_hw *hw, struct sk_buff *msg,
 		td = &phy->test;
 	}
 
-	if (tb[MT76_TM_ATTR_PRECAL] || tb[MT76_TM_ATTR_PRECAL_INFO]) {
-		int flag, type;
-
-		err = -EINVAL;
-		flag = tb[MT76_TM_ATTR_PRECAL] ? 1 : 0;
-		type = flag ? nla_get_u8(tb[MT76_TM_ATTR_PRECAL_INFO]) : 0;
-		if (dev->test_ops->dump_precal)
-			err = dev->test_ops->dump_precal(phy, msg, flag, type);
-
-		goto out;
-	}
-
 	/* the dump order follows the order of nla_put for each attribute */
 	if (tb[MT76_TM_ATTR_STATS]) {
 		err = -EINVAL;
@@ -1604,7 +1791,7 @@ int mt76_testmode_dump(struct ieee80211_hw *hw, struct sk_buff *msg,
 		goto out;
 
 	if (nla_put_u32(msg, MT76_TM_ATTR_TX_COUNT, td->tx_count) ||
-	    nla_put_u16(msg, MT76_TM_ATTR_TX_LENGTH, td->tx_mpdu_len) ||
+	    nla_put_u16(msg, MT76_TM_ATTR_TX_LENGTH, td->tx_length) ||
 	    nla_put_u8(msg, MT76_TM_ATTR_TX_RATE_MODE, td->tx_rate_mode) ||
 	    nla_put_u8(msg, MT76_TM_ATTR_TX_RATE_NSS, td->tx_rate_nss) ||
 	    nla_put_u8(msg, MT76_TM_ATTR_TX_RATE_IDX, td->tx_rate_idx) ||

@@ -1910,11 +1910,6 @@ mt7996_mcu_add_uni_tlv(struct sk_buff *skb, u16 tag, u16 len)
 static void
 mt7996_mcu_bss_rfch_tlv(struct sk_buff *skb, struct mt7996_phy *phy)
 {
-	static const u8 rlm_ch_band[] = {
-		[NL80211_BAND_2GHZ] = 1,
-		[NL80211_BAND_5GHZ] = 2,
-		[NL80211_BAND_6GHZ] = 3,
-	};
 	struct cfg80211_chan_def *chandef = &phy->mt76->chandef;
 	struct bss_rlm_tlv *ch;
 	struct tlv *tlv;
@@ -1928,7 +1923,7 @@ mt7996_mcu_bss_rfch_tlv(struct sk_buff *skb, struct mt7996_phy *phy)
 	ch->bw = mt76_connac_chan_bw(chandef);
 	ch->tx_streams = hweight8(phy->mt76->antenna_mask);
 	ch->rx_streams = hweight8(phy->mt76->antenna_mask);
-	ch->band = rlm_ch_band[chandef->chan->band];
+	ch->band = mt76_connac_rlm_ch_band(chandef);
 
 	if (chandef->width == NL80211_CHAN_WIDTH_80P80) {
 		int freq2 = chandef->center_freq2;
@@ -6136,11 +6131,6 @@ int mt7996_mcu_rdd_background_enable(struct mt7996_phy *phy,
 
 int mt7996_mcu_set_chan_info(struct mt7996_phy *phy, u16 tag, bool sta)
 {
-	static const u8 ch_band[] = {
-		[NL80211_BAND_2GHZ] = 0,
-		[NL80211_BAND_5GHZ] = 1,
-		[NL80211_BAND_6GHZ] = 2,
-	};
 	struct mt7996_dev *dev = phy->dev;
 	struct cfg80211_chan_def *chandef = &phy->mt76->chandef;
 	int freq1 = chandef->center_freq1;
@@ -6178,7 +6168,7 @@ int mt7996_mcu_set_chan_info(struct mt7996_phy *phy, u16 tag, bool sta)
 		.tx_path_num = hweight16(phy->mt76->chainmask),
 		.rx_path = mt7996_rx_chainmask(phy),
 		.band_idx = band_idx,
-		.channel_band = ch_band[chandef->chan->band],
+		.channel_band = mt76_connac_ch_band(chandef),
 	};
 
 	if (phy->mt76->offchannel ||
@@ -6611,7 +6601,7 @@ int mt7996_mcu_apply_group_cal(struct mt7996_dev *dev)
 {
 	u8 *cal = dev->cal.data, *eeprom = dev->mt76.eeprom.data;
 	u32 idx = 0, total_idx = MT_EE_CAL_GROUP_SIZE / MT_EE_CAL_UNIT;
-	u32 offs = MT_EE_DO_PRE_CAL;
+	u32 offs = MT_EE_DO_PRECAL;
 	int ret = 0;
 
 	if (!(eeprom[offs] & MT_EE_WIFI_CAL_GROUP))
@@ -6638,7 +6628,7 @@ int mt7996_mcu_apply_tx_dpd(struct mt7996_phy *phy)
 	enum nl80211_band band = chandef->chan->band;
 	enum nl80211_chan_width bw = chandef->width;
 	const struct ieee80211_channel *chan_list;
-	u32 cal_id, chan_list_size, base_offset = 0, offs = MT_EE_DO_PRE_CAL;
+	u32 cal_id, chan_list_size, base_offset = 0, offs = MT_EE_DO_PRECAL;
 	u32 per_chan_size = DPD_PER_CH_BW20_SIZE;
 	u16 channel = ieee80211_frequency_to_channel(chandef->center_freq1);
 	u8 dpd_mask, *cal = dev->cal.data, *eeprom = dev->mt76.eeprom.data;

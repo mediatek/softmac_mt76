@@ -3895,22 +3895,22 @@ static int mt7915_show_eeprom_mode(struct seq_file *s, void *data)
 	seq_printf(s, "Current eeprom mode:\n");
 
 	switch (dev->eeprom_mode) {
-	case DEFAULT_BIN_MODE:
+	case EEPROM_MODE_DEFAULT_BIN:
 		seq_printf(s, "   default bin mode\n   filename = %s\n", mt7915_eeprom_name(dev));
 		break;
-	case EFUSE_MODE:
+	case EEPROM_MODE_EFUSE:
 		seq_printf(s, "   efuse mode\n");
 		mt7915_mcu_get_eeprom_free_block(dev, &free_block_num);
 		seq_printf(s, "   free block number = %d\n", free_block_num);
 		break;
-	case FLASH_MODE:
+	case EEPROM_MODE_FLASH:
 		if (mtd_name)
 			seq_printf(s, "   flash mode\n   mtd name = %s\n   flash offset = 0x%x\n",
 				   mtd_name, mtd_offset);
 		else
 			seq_printf(s, "   flash mode\n");
 		break;
-	case BIN_FILE_MODE:
+	case EEPROM_MODE_BIN:
 		seq_printf(s, "   bin file mode\n   filename = %s\n", mt7915_eeprom_name(dev));
 		break;
 	default:

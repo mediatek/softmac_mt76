@@ -15,7 +15,7 @@ enum mt7996_eeprom_field {
 	MT_EE_MAC_ADDR2 =	0x00a,
 	MT_EE_WIFI_CONF =	0x190,
 	MT_EE_DO_RX_GAIN_CAL =	0x1a1,
-	MT_EE_DO_PRE_CAL =	0x1a5,
+	MT_EE_DO_PRECAL =	0x1a5,
 	MT_EE_TESTMODE_EN =	0x1af,
 	MT_EE_MAC_ADDR3 =	0x2c0,
 	MT_EE_RATE_DELTA_2G =	0x1400,
@@ -50,7 +50,7 @@ enum mt7996_eeprom_field {
 
 #define MT_EE_CAL_UNIT				1024
 
-enum mt7996_prek_rev {
+enum mt7996_precal_rev {
 	GROUP_SIZE_2G,
 	GROUP_SIZE_5G,
 	GROUP_SIZE_6G,
@@ -64,7 +64,7 @@ enum mt7996_prek_rev {
 	DPD_OTFG0_SIZE,
 };
 
-static const u32 mt7996_prek_rev[] = {
+static const u32 mt7996_precal_rev[] = {
 	[GROUP_SIZE_2G] =			4 * MT_EE_CAL_UNIT,
 	[GROUP_SIZE_5G] =			45 * MT_EE_CAL_UNIT,
 	[GROUP_SIZE_6G] =			125 * MT_EE_CAL_UNIT,
@@ -76,7 +76,7 @@ static const u32 mt7996_prek_rev[] = {
 	[DPD_OTFG0_SIZE] =			2 * MT_EE_CAL_UNIT,
 };
 
-static const u32 mt7996_prek_rev_233[] = {
+static const u32 mt7996_precal_rev_233[] = {
 	[GROUP_SIZE_2G] =			4 * MT_EE_CAL_UNIT,
 	[GROUP_SIZE_5G] =			44 * MT_EE_CAL_UNIT,
 	[GROUP_SIZE_6G] =			125 * MT_EE_CAL_UNIT,
@@ -88,7 +88,7 @@ static const u32 mt7996_prek_rev_233[] = {
 	[DPD_OTFG0_SIZE] =			2 * MT_EE_CAL_UNIT,
 };
 
-static const u32 mt7992_prek_rev[] = {
+static const u32 mt7992_precal_rev[] = {
 	[GROUP_SIZE_2G] =			4 * MT_EE_CAL_UNIT,
 	[GROUP_SIZE_5G] =			45 * MT_EE_CAL_UNIT,
 	[GROUP_SIZE_6G] =			110 * MT_EE_CAL_UNIT,
@@ -100,7 +100,7 @@ static const u32 mt7992_prek_rev[] = {
 	[DPD_OTFG0_SIZE] =			2 * MT_EE_CAL_UNIT,
 };
 
-static const u32 mt7990_prek_rev[] = {
+static const u32 mt7990_precal_rev[] = {
 	[GROUP_SIZE_2G] =			4 * MT_EE_CAL_UNIT,
 	[GROUP_SIZE_5G] =			45 * MT_EE_CAL_UNIT,
 	[GROUP_SIZE_6G] =			90 * MT_EE_CAL_UNIT,
@@ -123,15 +123,20 @@ extern const struct ieee80211_channel dpd_6g_ch_list_bw80[];
 extern const struct ieee80211_channel dpd_6g_ch_list_bw160[];
 extern const struct ieee80211_channel dpd_6g_ch_list_bw320[];
 
-#define PREK(id)				(dev->prek.rev[(id)])
-#define DPD_CH_NUM(_type)			(dev->prek.dpd_ch_num[DPD_CH_NUM_##_type])
-#define MT_EE_CAL_GROUP_SIZE			(PREK(GROUP_SIZE_2G) + PREK(GROUP_SIZE_5G) + \
-						 PREK(GROUP_SIZE_6G) + PREK(ADCDCOC_SIZE_2G) + \
-						 PREK(ADCDCOC_SIZE_5G) + PREK(ADCDCOC_SIZE_6G))
-#define DPD_PER_CH_BW20_SIZE			(PREK(DPD_LEGACY_SIZE) + PREK(DPD_OTFG0_SIZE))
-#define DPD_PER_CH_GT_BW20_SIZE			(PREK(DPD_MEM_SIZE) ? PREK(DPD_MEM_SIZE) + \
-								      PREK(DPD_OTFG0_SIZE) : \
-								      DPD_PER_CH_BW20_SIZE)
+#define PRECAL(id)				(dev->precal.rev[(id)])
+#define DPD_CH_NUM(_type)			(dev->precal.dpd_ch_num[DPD_CH_NUM_##_type])
+#define MT_EE_CAL_GROUP_SIZE			(PRECAL(GROUP_SIZE_2G) + \
+						 PRECAL(GROUP_SIZE_5G) + \
+						 PRECAL(GROUP_SIZE_6G) + \
+						 PRECAL(ADCDCOC_SIZE_2G) + \
+						 PRECAL(ADCDCOC_SIZE_5G) + \
+						 PRECAL(ADCDCOC_SIZE_6G))
+#define DPD_PER_CH_BW20_SIZE			(PRECAL(DPD_LEGACY_SIZE) + \
+						 PRECAL(DPD_OTFG0_SIZE))
+#define DPD_PER_CH_MEM_SIZE			(PRECAL(DPD_MEM_SIZE) + \
+						 PRECAL(DPD_OTFG0_SIZE))
+#define DPD_PER_CH_GT_BW20_SIZE			(PRECAL(DPD_MEM_SIZE) ? DPD_PER_CH_MEM_SIZE : \
+									DPD_PER_CH_BW20_SIZE)
 #define MT_EE_CAL_DPD_SIZE_2G			(DPD_CH_NUM(BW20_2G) * DPD_PER_CH_BW20_SIZE)
 #define MT_EE_CAL_DPD_SIZE_5G			(DPD_CH_NUM(BW20_5G) * DPD_PER_CH_BW20_SIZE + \
 						 DPD_CH_NUM(BW80_5G) * DPD_PER_CH_GT_BW20_SIZE + \
@@ -140,7 +145,8 @@ extern const struct ieee80211_channel dpd_6g_ch_list_bw320[];
 						 DPD_CH_NUM(BW80_6G) * DPD_PER_CH_GT_BW20_SIZE + \
 						 DPD_CH_NUM(BW160_6G) * DPD_PER_CH_GT_BW20_SIZE + \
 						 DPD_CH_NUM(BW320_6G) * DPD_PER_CH_GT_BW20_SIZE)
-#define MT_EE_CAL_DPD_SIZE			(MT_EE_CAL_DPD_SIZE_2G + MT_EE_CAL_DPD_SIZE_5G + \
+#define MT_EE_CAL_DPD_SIZE			(MT_EE_CAL_DPD_SIZE_2G + \
+						 MT_EE_CAL_DPD_SIZE_5G + \
 						 MT_EE_CAL_DPD_SIZE_6G)
 
 #define MT_EE_CAL_RX_GAIN_SIZE			748

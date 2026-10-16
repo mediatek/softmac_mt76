@@ -861,7 +861,6 @@ struct mt76_testmode_ops {
 	void (*reset_rx_stats)(struct mt76_phy *phy);
 	void (*tx_stop)(struct mt76_phy *phy);
 	int (*set_eeprom)(struct mt76_phy *phy, u32 offset, u8 *val, u8 action);
-	int (*dump_precal)(struct mt76_phy *mphy, struct sk_buff *msg, int flag, int type);
 	int (*set_list_mode)(struct mt76_phy *phy, int seg_idx,
 			     enum mt76_testmode_list_act list_act);
 	int (*set_sta_ru_info)(struct mt76_phy *phy, bool init);
@@ -883,7 +882,7 @@ struct mt76_sta_ru_info {
 	u8 tx_rate_nss;
 	u8 mu_nss;
 	u8 ss_idx;
-	u16 tx_mpdu_len;
+	u16 tx_length;
 };
 
 struct mt76_tb_info {
@@ -929,23 +928,54 @@ enum {
 
 #define MT_TM_ICAP_SAMPLE_LEN	256
 
+struct mt76_testmode_entry_data {
+	struct sk_buff *tx_skb;
+
+	u16 tx_length;
+	u8 tx_rate_idx;
+	u8 tx_rate_nss;
+	u8 tx_rate_ldpc;
+
+	u8 addr[3][ETH_ALEN];
+	u8 aid;
+	u8 ru_alloc;
+	u8 ru_idx;
+};
+
 struct mt76_testmode_data {
 	enum mt76_testmode_state state;
 
 	u32 param_set[DIV_ROUND_UP(NUM_MT76_TM_ATTRS, 32)];
 	bool ch_update_required;
-	struct sk_buff *tx_skb;
+
+	struct list_head tm_entry_list;
+	struct mt76_wcid *cur_entry;
+	struct ieee80211_vif *txcmd_vif;
+	u8 entry_num;
+	union {
+		struct mt76_testmode_entry_data ed;
+		struct {
+			/* must be the same as mt76_testmode_entry_data */
+			struct sk_buff *tx_skb;
+
+			u16 tx_length;
+			u8 tx_rate_idx;
+			u8 tx_rate_nss;
+			u8 tx_rate_ldpc;
+
+			u8 addr[3][ETH_ALEN];
+			u8 aid;
+			u8 ru_alloc;
+			u8 ru_idx;
+		};
+	};
 
 	u8 sku_en;
 
 	u32 tx_count;
-	u16 tx_mpdu_len;
 
 	u8 tx_rate_mode;
-	u8 tx_rate_idx;
-	u8 tx_rate_nss;
 	u8 tx_rate_sgi;
-	u8 tx_rate_ldpc;
 	u8 tx_rate_stbc;
 	u16 tx_pp_bitmap;
 	u8 tx_ltf;
@@ -965,6 +995,11 @@ struct mt76_testmode_data {
 	bool ibf;
 	bool ebf;
 
+	struct {
+		void *pfmu_data;
+		void *pfmu_tag;
+	} txbf;
+
 	u8 tx_pkt_bw;
 	u8 tx_pri_sel;
 
@@ -973,11 +1008,9 @@ struct mt76_testmode_data {
 	s8 tx_power[4];
 	u8 tx_power_control;
 
-	u8 addr[3][ETH_ALEN];
-
 	u32 tx_pending;
 	u32 tx_queued;
-	u16 tx_queued_limit;
+	u32 tx_queued_limit;
 	u32 tx_done;
 	struct {
 		u64 packets;
@@ -1002,7 +1035,6 @@ struct mt76_testmode_data {
 		u8 enable;
 	} cfg;
 
-	u8 aid;
 	u16 mu_aid;
 
 	u8 offchan_ch;
@@ -1011,6 +1043,7 @@ struct mt76_testmode_data {
 
 	u8 ipi_threshold;
 	u32 ipi_period;
+	u8 ipi_antenna_idx;
 	u8 ipi_reset;
 
 	u8 fast_cal;
@@ -1060,7 +1093,7 @@ struct mt76_list_mode_data {
 	u8 data_bw;
 	u8 pri_sel;
 	/* tx settings */
-	u16 tx_mpdu_len;
+	u16 tx_length;
 	u32 tx_count;
 	s8 tx_power;
 	u8 tx_rate_mode;
@@ -1276,6 +1309,8 @@ struct mt76_dev {
 	struct debugfs_blob_wrapper eeprom;
 	struct debugfs_blob_wrapper otp;
 	struct debugfs_blob_wrapper ext_eeprom;
+	struct debugfs_blob_wrapper cal;
+	struct dentry *cal_dentry;
 
 	char alpha2[3];
 	enum nl80211_dfs_regions region;
@@ -1315,6 +1350,10 @@ struct mt76_dev {
 		u32 offset;
 	} test_mtd;
 #endif
+#if defined CONFIG_NL80211_TESTMODE || defined CONFIG_MTK_DEBUG
+	void *txbf_phase_cal;
+#endif
+
 	struct workqueue_struct *wq;
 
 	union {
@@ -1640,6 +1679,8 @@ int mt76_queues_read(struct seq_file *s, void *data);
 void mt76_seq_puts_array(struct seq_file *file, const char *str,
 			 s8 *val, int len);
 
+int mt76_eeprom_precal_alloc(struct mt76_dev *dev);
+int mt76_eeprom_precal_free(struct mt76_dev *dev);
 int mt76_eeprom_init(struct mt76_dev *dev, int len);
 int mt76_eeprom_override(struct mt76_phy *phy);
 int mt76_get_of_data_from_mtd(struct mt76_dev *dev, void *eep, int offset, int len);
@@ -1827,6 +1868,68 @@ static inline bool mt76_testmode_bf_enabled(struct mt76_phy *phy)
 #endif
 }
 
+#ifdef CONFIG_NL80211_TESTMODE
+static inline struct mt76_wcid *
+mt76_testmode_first_entry(struct mt76_phy *phy)
+{
+	if (list_empty(&phy->test.tm_entry_list) && !phy->test.aid)
+		return &phy->dev->global_wcid;
+
+	return list_first_entry(&phy->test.tm_entry_list,
+				typeof(struct mt76_wcid),
+				list);
+}
+
+static inline struct mt76_wcid *
+mt76_testmode_next_entry(struct mt76_phy *phy, struct mt76_wcid *wcid)
+{
+	if (wcid == &phy->dev->global_wcid)
+		return NULL;
+
+	return list_next_entry(wcid, list);
+}
+
+static inline struct mt76_testmode_entry_data *
+mt76_testmode_entry_data(struct mt76_phy *phy, struct mt76_wcid *wcid)
+{
+	if (!wcid)
+		return NULL;
+	if (wcid == &phy->dev->global_wcid)
+		return &phy->test.ed;
+
+	return (struct mt76_testmode_entry_data *)((u8 *)wcid +
+						   phy->hw->sta_data_size);
+}
+
+#define mt76_tm_for_each_entry(phy, wcid, ed)					\
+	for (wcid = mt76_testmode_first_entry(phy),				\
+	     ed = mt76_testmode_entry_data(phy, wcid);				\
+	     ((phy->test.aid &&							\
+	       !list_entry_is_head(wcid, &phy->test.tm_entry_list, list)) ||	\
+	      (!phy->test.aid && wcid == &phy->dev->global_wcid)) && ed;	\
+	     wcid = mt76_testmode_next_entry(phy, wcid),			\
+	     ed = mt76_testmode_entry_data(phy, wcid))
+#endif
+
+static inline bool __mt76_is_testmode_skb(struct mt76_phy *phy,
+					  struct sk_buff *skb)
+{
+#ifdef CONFIG_NL80211_TESTMODE
+	struct mt76_testmode_entry_data *ed = &phy->test.ed;
+	struct mt76_wcid *wcid;
+
+	if (skb == ed->tx_skb)
+		return true;
+
+	mt76_tm_for_each_entry(phy, wcid, ed)
+		if (skb == ed->tx_skb)
+			return true;
+	return false;
+#else
+	return false;
+#endif
+}
+
 static inline bool mt76_is_testmode_skb(struct mt76_dev *dev,
 					struct sk_buff *skb,
 					struct ieee80211_hw **hw)
@@ -1837,7 +1940,8 @@ static inline bool mt76_is_testmode_skb(struct mt76_dev *dev,
 	for (i = 0; i < ARRAY_SIZE(dev->phys); i++) {
 		struct mt76_phy *phy = dev->phys[i];
 
-		if (phy && skb == phy->test.tx_skb) {
+		if (phy && mt76_testmode_enabled(phy) &&
+		    __mt76_is_testmode_skb(phy, skb)) {
 			*hw = dev->phys[i]->hw;
 			return true;
 		}
@@ -1965,12 +2069,16 @@ int mt76_remain_on_channel(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 			   enum ieee80211_roc_type type);
 int mt76_cancel_remain_on_channel(struct ieee80211_hw *hw,
 				  struct ieee80211_vif *vif);
+u8 mt76_testmode_get_offchan_center(struct cfg80211_chan_def *chandef);
 int mt76_testmode_cmd(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 		      void *data, int len);
 int mt76_testmode_dump(struct ieee80211_hw *hw, struct sk_buff *skb,
 		       struct netlink_callback *cb, void *data, int len);
 int mt76_testmode_set_state(struct mt76_phy *phy, enum mt76_testmode_state state);
-int mt76_testmode_alloc_skb(struct mt76_phy *phy, u32 len);
+int mt76_testmode_init_skb(struct mt76_phy *phy, u32 len,
+			   struct sk_buff **tx_skb, u8 (*addr)[ETH_ALEN]);
+void mt76_testmode_tear_down(struct mt76_phy *phy);
+int mt76_testmode_alloc_last_rx(struct mt76_phy *phy, u16 path);
 
 #ifdef CONFIG_MT76_NPU
 void mt76_npu_check_ppe(struct mt76_dev *dev, struct sk_buff *skb,

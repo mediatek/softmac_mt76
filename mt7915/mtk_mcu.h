@@ -122,36 +122,41 @@ struct sw_radar_type {
 	u32 stg_pri_diff_min;
 };
 
-enum {
-	MT_BF_PFMU_TAG_READ = 5,
-	MT_BF_STA_REC_READ = 13,
-};
-
+#if defined CONFIG_NL80211_TESTMODE || defined CONFIG_MTK_DEBUG
 struct mt7915_pfmu_tag1 {
 	__le32 dw[7];
 } __packed;
 
+#define SET_T1(m, i, val)		le32p_replace_bits(&tag->t1.dw[i], val, \
+							   PFMU_T1_DW##i##_##m)
+#define SET_T2(m, i, val)		le32p_replace_bits(&tag->t2.dw[i], val,	\
+							   PFMU_T2_DW##i##_##m)
+
 /* tag1 DW0 */
-#define PFMU_T1_PFMU_IDX		GENMASK(9, 0)
-#define PFMU_T1_EBF			BIT(10)
-#define PFMU_T1_DATA_BW			GENMASK(12, 11)
-#define PFMU_T1_LM			GENMASK(14, 13)
-#define PFMU_T1_IS_MU			BIT(15)
-#define PFMU_T1_NR			GENMASK(18, 16)
-#define PFMU_T1_NC			GENMASK(21, 19)
-#define PFMU_T1_CODEBOOK		GENMASK(23, 22)
-#define PFMU_T1_NGROUP			GENMASK(25, 24)
-#define PFMU_T1_INVALID_PROF		BIT(28)
-#define PFMU_T1_RMSD			GENMASK(31, 29)
+#define PFMU_T1_DW0_PFMU_IDX		GENMASK(9, 0)
+#define PFMU_T1_DW0_EBF			BIT(10)
+#define PFMU_T1_DW0_DATA_BW		GENMASK(12, 11)
+#define PFMU_T1_DW0_LM			GENMASK(14, 13)
+#define PFMU_T1_DW0_IS_MU		BIT(15)
+#define PFMU_T1_DW0_NR			GENMASK(18, 16)
+#define PFMU_T1_DW0_NC			GENMASK(21, 19)
+#define PFMU_T1_DW0_CODEBOOK		GENMASK(23, 22)
+#define PFMU_T1_DW0_NGROUP		GENMASK(25, 24)
+#define PFMU_T1_DW0_INVALID_PROF	BIT(28)
+#define PFMU_T1_DW0_RMSD		GENMASK(31, 29)
 /* tag1 DW1 (mem 1/2) and DW2 (mem 3/4) */
-#define PFMU_T1_COL_ID_LO		GENMASK(5, 0)
-#define PFMU_T1_ROW_ID_LO		GENMASK(15, 6)
-#define PFMU_T1_COL_ID_HI		GENMASK(21, 16)
-#define PFMU_T1_ROW_ID_HI		GENMASK(31, 22)
+#define PFMU_T1_DW1_COL_ID_LO		GENMASK(5, 0)
+#define PFMU_T1_DW1_ROW_ID_LO		GENMASK(15, 6)
+#define PFMU_T1_DW1_COL_ID_HI		GENMASK(21, 16)
+#define PFMU_T1_DW1_ROW_ID_HI		GENMASK(31, 22)
+#define PFMU_T1_DW2_COL_ID_LO		GENMASK(5, 0)
+#define PFMU_T1_DW2_ROW_ID_LO		GENMASK(15, 6)
+#define PFMU_T1_DW2_COL_ID_HI		GENMASK(21, 16)
+#define PFMU_T1_DW2_ROW_ID_HI		GENMASK(31, 22)
 /* tag1 DW3 */
-#define PFMU_T1_RU_START_ID		GENMASK(6, 0)
-#define PFMU_T1_RU_END_ID		GENMASK(14, 8)
-#define PFMU_T1_MOB_CAL_EN		BIT(16)
+#define PFMU_T1_DW3_RU_START_ID		GENMASK(6, 0)
+#define PFMU_T1_DW3_RU_END_ID		GENMASK(14, 8)
+#define PFMU_T1_DW3_MOB_CAL_EN		BIT(16)
 /* tag1 DW4 (sts0~3) and DW5 (sts4~7): one byte for each sts */
 #define PFMU_T1_SNR_STS(n)		GENMASK(((n) % 4) * 8 + 7, ((n) % 4) * 8)
 
@@ -160,19 +165,19 @@ struct mt7915_pfmu_tag2 {
 } __packed;
 
 /* tag2 DW0 */
-#define PFMU_T2_SMART_ANT		GENMASK(23, 0)
-#define PFMU_T2_SE_IDX			GENMASK(28, 24)
+#define PFMU_T2_DW0_SMART_ANT		GENMASK(23, 0)
+#define PFMU_T2_DW0_SE_IDX		GENMASK(28, 24)
 /* tag2 DW1 */
-#define PFMU_T2_RMSD_THRES		GENMASK(10, 8)
-#define PFMU_T2_IBF_TIMEOUT		GENMASK(23, 16)
+#define PFMU_T2_DW1_RMSD_THRES		GENMASK(10, 8)
+#define PFMU_T2_DW1_IBF_TIMEOUT		GENMASK(23, 16)
 /* tag2 DW2 */
-#define PFMU_T2_IBF_DATA_BW		GENMASK(17, 16)
-#define PFMU_T2_IBF_NC			GENMASK(20, 18)
-#define PFMU_T2_IBF_NR			GENMASK(23, 21)
-#define PFMU_T2_IBF_RU			GENMASK(31, 24)
+#define PFMU_T2_DW2_IBF_DATA_BW		GENMASK(17, 16)
+#define PFMU_T2_DW2_IBF_NC		GENMASK(20, 18)
+#define PFMU_T2_DW2_IBF_NR		GENMASK(23, 21)
+#define PFMU_T2_DW2_IBF_RU		GENMASK(31, 24)
 /* tag2 DW3 */
-#define PFMU_T2_MOB_DELTA_T		GENMASK(7, 0)
-#define PFMU_T2_MOB_LQ_RESULT		GENMASK(14, 8)
+#define PFMU_T2_DW3_MOB_DELTA_T		GENMASK(7, 0)
+#define PFMU_T2_DW3_MOB_LQ_RESULT	GENMASK(14, 8)
 
 struct mt7915_pfmu_tag {
 	struct mt7915_pfmu_tag1 t1;
@@ -186,5 +191,101 @@ struct mt7915_bf_status_hdr {
 	u8 bfer;
 	u8 rsv[3];
 } __packed;
+
+#define MAX_PHASE_GROUP_NUM	9
+
+struct mt7915_txbf_phase_out {
+	u8 c0_l;
+	u8 c1_l;
+	u8 c2_l;
+	u8 c3_l;
+	u8 c0_m;
+	u8 c1_m;
+	u8 c2_m;
+	u8 c3_m;
+	u8 c0_h;
+	u8 c1_h;
+	u8 c2_h;
+	u8 c3_h;
+	u8 c0_uh;
+	u8 c1_uh;
+	u8 c2_uh;
+	u8 c3_uh;
+};
+
+struct mt7915_txbf_phase {
+	u8 status;
+	struct {
+		u8 r0_uh;
+		u8 r0_h;
+		u8 r0_m;
+		u8 r0_l;
+		u8 r0_ul;
+		u8 r1_uh;
+		u8 r1_h;
+		u8 r1_m;
+		u8 r1_l;
+		u8 r1_ul;
+		u8 r2_uh;
+		u8 r2_h;
+		u8 r2_m;
+		u8 r2_l;
+		u8 r2_ul;
+		u8 r3_uh;
+		u8 r3_h;
+		u8 r3_m;
+		u8 r3_l;
+		u8 r3_ul;
+		u8 r2_uh_sx2;
+		u8 r2_h_sx2;
+		u8 r2_m_sx2;
+		u8 r2_l_sx2;
+		u8 r2_ul_sx2;
+		u8 r3_uh_sx2;
+		u8 r3_h_sx2;
+		u8 r3_m_sx2;
+		u8 r3_l_sx2;
+		u8 r3_ul_sx2;
+		u8 m_t0_h;
+		u8 m_t1_h;
+		u8 m_t2_h;
+		u8 m_t2_h_sx2;
+		u8 r0_reserved;
+		u8 r1_reserved;
+		u8 r2_reserved;
+		u8 r3_reserved;
+		u8 r2_sx2_reserved;
+		u8 r3_sx2_reserved;
+	} phase;
+};
+
+struct mt7915_pfmu_data {
+	__le16 subc_idx;
+	__le16 phi11;
+	__le16 phi21;
+	__le16 phi31;
+};
+
+struct mt7915_ibf_cal_info {
+	u8 format_id;
+	u8 group_l_m_n;
+	u8 group;
+	u8 sx2;
+	u8 status;
+	u8 cal_type;
+	u8 _rsv[2];
+	u8 buf[1000];
+} __packed;
+
+enum {
+	IBF_PHASE_CAL_UNSPEC,
+	IBF_PHASE_CAL_NORMAL,
+	IBF_PHASE_CAL_VERIFY,
+	IBF_PHASE_CAL_NORMAL_INSTRUMENT,
+	IBF_PHASE_CAL_VERIFY_INSTRUMENT,
+};
+
+#define MT7915_TXBF_SUBCAR_NUM		64
+#endif
 
 #endif

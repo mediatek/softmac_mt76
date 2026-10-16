@@ -4,73 +4,6 @@
 #ifndef __MT7996_TESTMODE_H
 #define __MT7996_TESTMODE_H
 
-enum tm_bw {
-	TM_CBW_20MHZ,
-	TM_CBW_40MHZ,
-	TM_CBW_80MHZ,
-	TM_CBW_10MHZ,
-	TM_CBW_5MHZ,
-	TM_CBW_160MHZ,
-	TM_CBW_8080MHZ,
-	TM_CBW_320MHZ = 12,
-};
-
-enum bf_bw {
-	BF_CDBW_20MHZ,
-	BF_CDBW_40MHZ,
-	BF_CDBW_80MHZ,
-	BF_CDBW_160MHZ,
-	BF_CDBW_320MHZ,
-	BF_CDBW_10MHZ = BF_CDBW_320MHZ,
-	BF_CDBW_5MHZ,
-	BF_CDBW_8080MHZ,
-};
-
-enum icap_bw {
-	ICAP_BW_20MHZ,
-	ICAP_BW_40MHZ,
-	ICAP_BW_80MHZ,
-	ICAP_BW_8080MHZ,
-	ICAP_BW_160MHZ,
-	ICAP_BW_320MHZ,
-};
-
-#define FIRST_CONTROL_CHAN_BITMAP_BW40		2
-#define FIRST_CONTROL_CHAN_BITMAP_BW80		4
-#define FIRST_CONTROL_CHAN_BITMAP_BW160		0x10010101
-
-enum bw_mapping_method {
-	BW_MAP_NL_TO_FW,
-	BW_MAP_NL_TO_TM,
-	BW_MAP_NL_TO_BF,
-	BW_MAP_NL_TO_CONTROL_BITMAP_5G,
-	BW_MAP_NL_TO_ICAP,
-
-	NUM_BW_MAP,
-};
-
-enum tm_phy_mode {
-	TM_PHY_MODE_CCK,
-	TM_PHY_MODE_OFDM,
-	TM_PHY_MODE_HT,
-	TM_PHY_MODE_HT_GF,
-	TM_PHY_MODE_VHT,
-	TM_PHY_MODE_HE_SU = 8,
-	TM_PHY_MODE_HE_EXT_SU,
-	TM_PHY_MODE_HE_TB,
-	TM_PHY_MODE_HE_MU,
-	TM_PHY_MODE_EHT_SU = 13,
-	TM_PHY_MODE_EHT_MU = 15,
-	TM_PHY_MODE_EHT_TRIG,
-};
-
-enum rate_mapping_type {
-	RATE_MODE_TO_PHY,
-	RATE_MODE_TO_LM,
-
-	NUM_RATE_MAP,
-};
-
 struct tm_cal_param {
 	__le32 func_data;
 	u8 band_idx;
@@ -484,7 +417,7 @@ struct lm_tx_seg_hdr {
 	__le32 frame_control;
 	__le32 duration;
 	__le32 seq_id;
-	__le32 tx_mpdu_len;
+	__le32 tx_length;
 	u8 da[ETH_ALEN];
 	u8 sa[ETH_ALEN];
 	u8 bssid[ETH_ALEN];
@@ -515,7 +448,7 @@ struct lm_rf_setting {
 
 struct lm_tx_setting {
 	__le32 ch_band;
-	__le32 tx_mpdu_len;
+	__le32 tx_length;
 	__le32 tx_count;
 	__le32 tx_power;
 	__le32 tx_rate_mode;

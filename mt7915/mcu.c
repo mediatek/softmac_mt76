@@ -574,6 +574,8 @@ mt7915_mcu_rx_ext_event(struct mt7915_dev *dev, struct sk_buff *skb)
 	case MCU_EXT_EVENT_SR:
 		mt7915_mcu_rx_sr_event(dev, skb);
 		break;
+#endif
+#if defined CONFIG_NL80211_TESTMODE || defined CONFIG_MTK_DEBUG
 	case MCU_EXT_EVENT_BF_STATUS_READ:
 		mt7915_mcu_rx_bf_event(dev, skb);
 		break;
@@ -581,6 +583,11 @@ mt7915_mcu_rx_ext_event(struct mt7915_dev *dev, struct sk_buff *skb)
 	case MCU_EXT_EVENT_BSS_ACQ_PKT_CNT:
 		mt7915_mcu_rx_bss_acq_pkt_cnt(dev, skb);
 		break;
+#ifdef CONFIG_NL80211_TESTMODE
+	case MCU_EXT_EVENT_RF_TEST:
+		mt7915_tm_rf_test_event(dev, skb);
+		break;
+#endif
 	default:
 		break;
 	}
@@ -3003,11 +3010,6 @@ int mt7915_mcu_rdd_background_enable(struct mt7915_phy *phy,
 
 int mt7915_mcu_set_chan_info(struct mt7915_phy *phy, int cmd)
 {
-	static const u8 ch_band[] = {
-		[NL80211_BAND_2GHZ] = 0,
-		[NL80211_BAND_5GHZ] = 1,
-		[NL80211_BAND_6GHZ] = 2,
-	};
 	struct mt7915_dev *dev = phy->dev;
 	struct cfg80211_chan_def *chandef = &phy->mt76->chandef;
 	int freq1 = chandef->center_freq1;
@@ -3034,9 +3036,9 @@ int mt7915_mcu_set_chan_info(struct mt7915_phy *phy, int cmd)
 		.center_ch = ieee80211_frequency_to_channel(freq1),
 		.bw = mt76_connac_chan_bw(chandef),
 		.tx_path_num = hweight16(phy->mt76->chainmask),
-		.rx_path = phy->mt76->chainmask >> (dev->chainshift * band),
+		.rx_path = mt7915_band_chainmask(phy),
 		.band_idx = band,
-		.channel_band = ch_band[chandef->chan->band],
+		.channel_band = mt76_connac_ch_band(chandef),
 	};
 
 #ifdef CONFIG_NL80211_TESTMODE
@@ -3376,8 +3378,8 @@ int mt7915_mcu_get_eeprom_free_block(struct mt7915_dev *dev, u8 *block_num)
 	return 0;
 }
 
-static int mt7915_mcu_set_pre_cal(struct mt7915_dev *dev, u8 idx,
-				  u8 *data, u32 len, int cmd)
+static int mt7915_mcu_set_precal(struct mt7915_dev *dev, u8 idx,
+				 u8 *data, u32 len, int cmd)
 {
 	struct {
 		u8 dir;
@@ -3406,9 +3408,9 @@ static int mt7915_mcu_set_pre_cal(struct mt7915_dev *dev, u8 idx,
 
 int mt7915_mcu_apply_group_cal(struct mt7915_dev *dev)
 {
-	u8 idx = 0, *cal = dev->cal, *eep = dev->mt76.eeprom.data;
-	u32 total = mt7915_get_cal_group_size(dev);
-	u32 offs = is_mt7915(&dev->mt76) ? MT_EE_DO_PRE_CAL : MT_EE_DO_PRE_CAL_V2;
+	u8 idx = 0, *cal = dev->mt76.cal.data, *eep = dev->mt76.eeprom.data;
+	u32 total = dev->precal.group_size;
+	u32 offs = is_mt7915(&dev->mt76) ? MT_EE_DO_PRECAL : MT_EE_DO_PRECAL_V2;
 
 	if (!(eep[offs] & MT_EE_WIFI_CAL_GROUP))
 		return 0;
@@ -3422,8 +3424,8 @@ int mt7915_mcu_apply_group_cal(struct mt7915_dev *dev)
 
 		len = min_t(u32, total, MT_EE_CAL_UNIT);
 
-		ret = mt7915_mcu_set_pre_cal(dev, idx, cal, len,
-					     MCU_EXT_CMD(GROUP_PRE_CAL_INFO));
+		ret = mt7915_mcu_set_precal(dev, idx, cal, len,
+					    MCU_EXT_CMD(GROUP_PRE_CAL_INFO));
 		if (ret)
 			return ret;
 
@@ -3528,9 +3530,9 @@ int mt7915_mcu_apply_tx_dpd(struct mt7915_phy *phy)
 	struct mt7915_dev *dev = phy->dev;
 	struct cfg80211_chan_def *chandef = &phy->mt76->chandef;
 	enum nl80211_band band = chandef->chan->band;
-	u32 offs = is_mt7915(&dev->mt76) ? MT_EE_DO_PRE_CAL : MT_EE_DO_PRE_CAL_V2;
+	u32 offs = is_mt7915(&dev->mt76) ? MT_EE_DO_PRECAL : MT_EE_DO_PRECAL_V2;
 	u16 center_freq = chandef->center_freq1;
-	u8 *cal = dev->cal, *eep = dev->mt76.eeprom.data;
+	u8 *cal = dev->mt76.cal.data, *eep = dev->mt76.eeprom.data;
 	u8 dpd_mask, cal_num = is_mt7915(&dev->mt76) ? 2 : 3;
 	int idx;
 
@@ -3558,13 +3560,13 @@ int mt7915_mcu_apply_tx_dpd(struct mt7915_phy *phy)
 
 	/* Items: Tx DPD, Tx Flatness */
 	idx = idx * cal_num;
-	cal += mt7915_get_cal_group_size(dev) + (idx * MT_EE_CAL_UNIT);
+	cal += dev->precal.group_size + (idx * MT_EE_CAL_UNIT);
 
 	while (cal_num--) {
 		int ret;
 
-		ret = mt7915_mcu_set_pre_cal(dev, idx, cal, MT_EE_CAL_UNIT,
-					     MCU_EXT_CMD(DPD_PRE_CAL_INFO));
+		ret = mt7915_mcu_set_precal(dev, idx, cal, MT_EE_CAL_UNIT,
+					    MCU_EXT_CMD(DPD_PRE_CAL_INFO));
 		if (ret)
 			return ret;
 
@@ -4340,14 +4342,14 @@ int mt7915_mcu_set_txbf(struct mt7915_dev *dev, u8 action)
 
 #define MT_BF_PROCESSING	4
 	switch (action) {
-	case MT_BF_SOUNDING_ON:
+	case BF_SOUNDING_ON:
 		req.snd.snd_mode = MT_BF_PROCESSING;
 		break;
-	case MT_BF_TYPE_UPDATE:
+	case BF_TYPE_UPDATE:
 		req.type.ebf = true;
 		req.type.ibf = dev->ibf;
 		break;
-	case MT_BF_MODULE_UPDATE:
+	case BF_MODULE_UPDATE:
 		req.mod.bf_num = 2;
 		req.mod.bf_bitmap = GENMASK(1, 0);
 		break;
@@ -5886,11 +5888,6 @@ int mt7915_mcu_sw_aci_set(struct mt7915_dev *dev, bool val)
 
 int mt7915_mcu_set_edcca(struct mt7915_phy *phy, int mode, u8 *value, s8 compensation)
 {
-	static const u8 ch_band[] = {
-		[NL80211_BAND_2GHZ] = 0,
-		[NL80211_BAND_5GHZ] = 1,
-		[NL80211_BAND_6GHZ] = 2,
-	};
 	struct mt7915_dev *dev = phy->dev;
 	struct cfg80211_chan_def *chandef = &phy->mt76->chandef;
 	struct {
@@ -5907,7 +5904,8 @@ int mt7915_mcu_set_edcca(struct mt7915_phy *phy, int mode, u8 *value, s8 compens
 		.thres_compensation = compensation,
 	};
 
-	if (ch_band[chandef->chan->band] == 2 && dev->mt76.region == NL80211_DFS_FCC)
+	if (chandef->chan->band == NL80211_BAND_6GHZ &&
+	    dev->mt76.region == NL80211_DFS_FCC)
 		req.region = dev->mt76.region;
 
 	if (mode == EDCCA_CTRL_SET_EN) {

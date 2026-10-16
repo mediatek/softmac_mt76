@@ -948,11 +948,11 @@ struct mt7996_dev {
 	struct rchan *relay_idxlog;
 
 	struct debugfs_blob_wrapper cal;
-	u32 cur_prek_offset;
 	struct {
 		const u32 *rev;
 		u8 dpd_ch_num[DPD_CH_NUM_TYPE_MAX];
-	} prek;
+		u32 cur_offs;
+	} precal;
 
 	struct {
 		u16 table_mask;
@@ -1018,13 +1018,7 @@ struct mt7996_dev {
 	u8 cert_mode;
 	u8 coding_type;
 #endif
-
-#if defined CONFIG_NL80211_TESTMODE || defined CONFIG_MTK_DEBUG
-	struct {
-		void *txbf_phase_cal;
-		void *txbf_pfmu_data;
-		void *txbf_pfmu_tag;
-	} test;
+#ifdef CONFIG_NL80211_TESTMODE
 	u8 rf_mode;
 #endif
 };
@@ -1258,6 +1252,7 @@ void mt7996_vif_link_remove(struct mt76_phy *mphy, struct ieee80211_vif *vif,
 			    struct ieee80211_bss_conf *link_conf,
 			    struct mt76_vif_link *mlink);
 const char *mt7996_eeprom_name(struct mt7996_dev *dev);
+int mt7996_eeprom_precal_init(struct mt7996_dev *dev);
 int mt7996_eeprom_init(struct mt7996_dev *dev);
 int mt7996_eeprom_check_fw_mode(struct mt7996_dev *dev);
 int mt7996_eeprom_parse_hw_cap(struct mt7996_dev *dev, struct mt7996_phy *phy);

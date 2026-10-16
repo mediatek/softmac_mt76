@@ -1619,7 +1619,7 @@ static int mt7915_vendor_ibf_ctrl(struct mt76_dev *mdev, bool enabled)
 
 	dev->ibf = enabled;
 
-	return mt7915_mcu_set_txbf(dev, MT_BF_TYPE_UPDATE);
+	return mt7915_mcu_set_txbf(dev, BF_TYPE_UPDATE);
 }
 
 static int mt7915_vendor_ibf_ctrl_dump(struct mt76_dev *mdev, bool *enabled)

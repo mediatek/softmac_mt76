@@ -703,18 +703,18 @@ int mt7915_txbf_init(struct mt7915_dev *dev)
 	int ret;
 
 	if (dev->dbdc_support) {
-		ret = mt7915_mcu_set_txbf(dev, MT_BF_MODULE_UPDATE);
+		ret = mt7915_mcu_set_txbf(dev, BF_MODULE_UPDATE);
 		if (ret)
 			return ret;
 	}
 
 	/* trigger sounding packets */
-	ret = mt7915_mcu_set_txbf(dev, MT_BF_SOUNDING_ON);
+	ret = mt7915_mcu_set_txbf(dev, BF_SOUNDING_ON);
 	if (ret)
 		return ret;
 
 	/* enable eBF */
-	return mt7915_mcu_set_txbf(dev, MT_BF_TYPE_UPDATE);
+	return mt7915_mcu_set_txbf(dev, BF_TYPE_UPDATE);
 }
 
 static struct mt7915_phy *
@@ -935,12 +935,6 @@ mt7915_init_hardware(struct mt7915_dev *dev, struct mt7915_phy *phy2)
 	ret = mt7915_eeprom_init(dev);
 	if (ret < 0)
 		return ret;
-
-	if (dev->cal) {
-		ret = mt7915_mcu_apply_group_cal(dev);
-		if (ret)
-			return ret;
-	}
 
 	/* Beacon and mgmt frames should occupy wcid 0 */
 	idx = mt76_wcid_alloc(dev->mt76.wcid_mask, MT7915_WTBL_STA_SIZE);
@@ -1384,6 +1378,16 @@ int mt7915_register_device(struct mt7915_dev *dev)
 
 	if (phy2) {
 		ret = mt7915_register_ext_phy(dev, phy2);
+		if (ret)
+			goto unreg_thermal;
+	}
+
+	ret = mt7915_eeprom_precal_init(dev);
+	if (ret)
+		goto unreg_thermal;
+
+	if (dev->mt76.cal.data) {
+		ret = mt7915_mcu_apply_group_cal(dev);
 		if (ret)
 			goto unreg_thermal;
 	}

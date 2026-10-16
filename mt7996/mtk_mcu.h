@@ -542,14 +542,6 @@ struct mt7996_pfmu_tag {
 	struct mt7996_pfmu_tag2 t2;
 };
 
-enum bf_lm_type {
-	BF_LM_LEGACY,
-	BF_LM_HT,
-	BF_LM_VHT,
-	BF_LM_HE,
-	BF_LM_EHT,
-};
-
 struct mt7996_txbf_phase_out {
 	u8 c0_l;
 	u8 c1_l;

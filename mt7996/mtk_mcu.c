@@ -780,7 +780,10 @@ mt7996_mcu_rx_bf_event(struct mt7996_dev *dev, struct sk_buff *skb)
 		int phase_out_size = sizeof(struct mt7996_txbf_phase_out);
 
 		cal = (struct mt7996_ibf_cal_info *)skb->data;
-		phase = (struct mt7996_txbf_phase *)dev->test.txbf_phase_cal;
+		phase = (struct mt7996_txbf_phase *)dev->mt76.txbf_phase_cal;
+		if (!phase)
+			return;
+
 		if (get_ibf_version(dev) == IBF_VER_2)
 			phase_out_size = sizeof(struct mt7992_txbf_phase_out);
 		memcpy(&phase_out, &cal->buf, phase_out_size);
@@ -790,6 +793,9 @@ mt7996_mcu_rx_bf_event(struct mt7996_dev *dev, struct sk_buff *skb)
 			/* Only calibrate group M */
 			if (cal->group_l_m_n != GROUP_M)
 				break;
+			if (cal->group >= MAX_PHASE_GROUP_NUM)
+				return;
+
 			phase = &phase[cal->group];
 			phase->status = cal->status;
 			mt76_tm_dbg(&dev->mt76, "Calibrated result = %d", phase->status);
