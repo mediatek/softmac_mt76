@@ -476,73 +476,56 @@ struct mt7996_mcu_txbf_fbk_info {
 	__le32 au4RxPerStaFbRptCnt[CFG_BF_STA_REC_NUM];
 };
 
-struct pfmu_ru_field {
-	__le32 ru_start_id:7;
-	__le32 _rsv1:1;
-	__le32 ru_end_id:7;
-	__le32 _rsv2:1;
-} __packed;
-
-struct pfmu_partial_bw_info {
-	__le32 partial_bw_info:9;
-	__le32 _rsv1:7;
-} __packed;
-
 struct mt7996_pfmu_tag1 {
-	__le32 pfmu_idx:10;
-	__le32 ebf:1;
-	__le32 data_bw:3;
-	__le32 lm:3;
-	__le32 is_mu:1;
-	__le32 nr:3;
-	__le32 nc:3;
-	__le32 codebook:2;
-	__le32 ngroup:2;
-	__le32 invalid_prof:1;
-	__le32 _rsv:3;
-
-	__le32 col_id1:7, row_id1:9;
-	__le32 col_id2:7, row_id2:9;
-	__le32 col_id3:7, row_id3:9;
-	__le32 col_id4:7, row_id4:9;
-
-	union {
-		struct pfmu_ru_field field;
-		struct pfmu_partial_bw_info bw_info;
-	};
-	__le32 mob_cal_en:1;
-	__le32 _rsv2:3;
-	__le32 mob_ru_alloc:9;	/* EHT profile uses full 9 bit */
-	__le32 _rsv3:3;
-
-	__le32 snr_sts0:8, snr_sts1:8, snr_sts2:8, snr_sts3:8;
-	__le32 snr_sts4:8, snr_sts5:8, snr_sts6:8, snr_sts7:8;
-
-	__le32 _rsv4;
+	__le32 dw[7];
 } __packed;
+
+/* tag1 DW0 */
+#define PFMU_T1_DW0_PFMU_IDX		GENMASK(9, 0)
+#define PFMU_T1_DW0_EBF			BIT(10)
+#define PFMU_T1_DW0_DATA_BW		GENMASK(13, 11)
+#define PFMU_T1_DW0_LM			GENMASK(16, 14)
+#define PFMU_T1_DW0_IS_MU		BIT(17)
+#define PFMU_T1_DW0_NR			GENMASK(20, 18)
+#define PFMU_T1_DW0_NC			GENMASK(23, 21)
+#define PFMU_T1_DW0_CODEBOOK		GENMASK(25, 24)
+#define PFMU_T1_DW0_NGROUP		GENMASK(27, 26)
+#define PFMU_T1_DW0_INVALID_PROF	BIT(28)
+/* tag1 DW1 (mem 1/2) and DW2 (mem 3/4) */
+#define PFMU_T1_DW1_COL_ID_LO		GENMASK(6, 0)
+#define PFMU_T1_DW1_ROW_ID_LO		GENMASK(15, 7)
+#define PFMU_T1_DW1_COL_ID_HI		GENMASK(22, 16)
+#define PFMU_T1_DW1_ROW_ID_HI		GENMASK(31, 23)
+#define PFMU_T1_DW2_COL_ID_LO		GENMASK(6, 0)
+#define PFMU_T1_DW2_ROW_ID_LO		GENMASK(15, 7)
+#define PFMU_T1_DW2_COL_ID_HI		GENMASK(22, 16)
+#define PFMU_T1_DW2_ROW_ID_HI		GENMASK(31, 23)
+/* tag1 DW3: RU range for LM <= HE, partial BW for EHT */
+#define PFMU_T1_DW3_RU_START_ID		GENMASK(6, 0)
+#define PFMU_T1_DW3_RU_END_ID		GENMASK(14, 8)
+#define PFMU_T1_DW3_PARTIAL_BW_INFO	GENMASK(8, 0)
+#define PFMU_T1_DW3_MOB_CAL_EN		BIT(16)
+#define PFMU_T1_DW3_MOB_RU_ALLOC	GENMASK(28, 20)	/* EHT profile uses full 9 bit */
+/* tag1 DW4 (sts0~3) and DW5 (sts4~7): one byte for each sts */
+#define PFMU_T1_SNR_STS(n)		GENMASK(((n) % 4) * 8 + 7, ((n) % 4) * 8)
 
 struct mt7996_pfmu_tag2 {
-	__le32 smart_ant:24;
-	__le32 se_idx:5;
-	__le32 _rsv:3;
-
-	__le32 _rsv1:16;
-	__le32 ibf_timeout:8;
-	__le32 _rsv2:8;
-
-	__le32 ibf_data_bw:3;
-	__le32 ibf_nc:3;
-	__le32 ibf_nr:3;
-	__le32 ibf_ru:9;
-	__le32 _rsv3:14;
-
-	__le32 mob_delta_t:8;
-	__le32 mob_lq_result:7;
-	__le32 _rsv5:1;
-	__le32 _rsv6:16;
-
-	__le32 _rsv7;
+	__le32 dw[5];
 } __packed;
+
+/* tag2 DW0 */
+#define PFMU_T2_DW0_SMART_ANT		GENMASK(23, 0)
+#define PFMU_T2_DW0_SE_IDX		GENMASK(28, 24)
+/* tag2 DW1 */
+#define PFMU_T2_DW1_IBF_TIMEOUT		GENMASK(23, 16)
+/* tag2 DW2 */
+#define PFMU_T2_DW2_IBF_DATA_BW		GENMASK(2, 0)
+#define PFMU_T2_DW2_IBF_NC		GENMASK(5, 3)
+#define PFMU_T2_DW2_IBF_NR		GENMASK(8, 6)
+#define PFMU_T2_DW2_IBF_RU		GENMASK(17, 9)
+/* tag2 DW3 */
+#define PFMU_T2_DW3_MOB_DELTA_T		GENMASK(7, 0)
+#define PFMU_T2_DW3_MOB_LQ_RESULT	GENMASK(14, 8)
 
 struct mt7996_pfmu_tag_event {
 	struct mt7996_mcu_bf_basic_event event;

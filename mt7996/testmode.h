@@ -643,4 +643,7 @@ enum cfg_type {
 	CFG_SET_RMAC = 16,
 };
 
+#define SET_T1(m, i, val)	le32p_replace_bits(&tag->t1.dw[i], val, PFMU_T1_DW##i##_##m)
+#define SET_T2(m, i, val)	le32p_replace_bits(&tag->t2.dw[i], val, PFMU_T2_DW##i##_##m)
+
 #endif

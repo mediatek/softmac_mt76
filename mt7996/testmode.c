@@ -1575,7 +1575,8 @@ mt7996_tm_txbf_profile_tag_write(struct mt7996_phy *phy, u8 pfmu_idx, struct mt7
 	};
 
 	memcpy(req.pfmu_tag.buf, tag, sizeof(*tag));
-	wait_event_timeout(dev->mt76.mcu.wait, tag->t1.pfmu_idx != 0, HZ);
+	wait_event_timeout(dev->mt76.mcu.wait,
+			   le32_get_bits(tag->t1.dw[0], PFMU_T1_DW0_PFMU_IDX), HZ);
 
 	return mt76_mcu_send_msg(&dev->mt76, MCU_WM_UNI_CMD(BF), &req,
 				 sizeof(req), false);
@@ -1691,33 +1692,34 @@ mt7996_tm_txbf_profile_update(struct mt7996_phy *phy, u16 *val, bool ebf)
 		nr = 3;
 
 	memset(tag, 0, sizeof(*tag));
-	tag->t1.pfmu_idx = pfmu_idx;
-	tag->t1.ebf = ebf;
-	tag->t1.nr = nr;
-	tag->t1.nc = nc;
-	tag->t1.invalid_prof = true;
+	SET_T1(PFMU_IDX, 0, pfmu_idx);
+	SET_T1(EBF, 0, ebf);
+	SET_T1(NR, 0, nr);
+	SET_T1(NC, 0, nc);
+	SET_T1(INVALID_PROF, 0, true);
 	if (mt76_testmode_param_present(td, MT76_TM_ATTR_TX_PKT_BW))
 		dbw = td->tx_pkt_bw;
-	tag->t1.data_bw = mt7996_tm_bw_mapping(dbw, BW_MAP_NL_TO_BF);
-	tag->t2.se_idx = td->tx_spe_idx;
+	SET_T1(DATA_BW, 0, mt7996_tm_bw_mapping(dbw, BW_MAP_NL_TO_BF));
+	SET_T2(SE_IDX, 0, td->tx_spe_idx);
 
 	if (ebf) {
-		tag->t1.row_id1 = 0;
-		tag->t1.row_id2 = 1;
-		tag->t1.row_id3 = 2;
-		tag->t1.row_id4 = 3;
-		tag->t1.lm = mt7996_tm_rate_mapping(td->tx_rate_mode, RATE_MODE_TO_LM);
+		SET_T1(ROW_ID_LO, 1, 0);
+		SET_T1(ROW_ID_HI, 1, 1);
+		SET_T1(ROW_ID_LO, 2, 2);
+		SET_T1(ROW_ID_HI, 2, 3);
+		SET_T1(LM, 0,
+		       mt7996_tm_rate_mapping(td->tx_rate_mode, RATE_MODE_TO_LM));
 	} else {
-		tag->t1.row_id1 = 4;
-		tag->t1.row_id2 = 5;
-		tag->t1.row_id3 = 6;
-		tag->t1.row_id4 = 7;
+		SET_T1(ROW_ID_LO, 1, 4);
+		SET_T1(ROW_ID_HI, 1, 5);
+		SET_T1(ROW_ID_LO, 2, 6);
+		SET_T1(ROW_ID_HI, 2, 7);
 		rate = nr == 4 ? td->tx_rate_mode : MT76_TM_TX_MODE_OFDM;
-		tag->t1.lm = mt7996_tm_rate_mapping(rate, RATE_MODE_TO_LM);
+		SET_T1(LM, 0, mt7996_tm_rate_mapping(rate, RATE_MODE_TO_LM));
 
-		tag->t2.ibf_timeout = 0xff;
-		tag->t2.ibf_nr = nr;
-		tag->t2.ibf_nc = nc;
+		SET_T2(IBF_TIMEOUT, 1, 0xff);
+		SET_T2(IBF_NR, 2, nr);
+		SET_T2(IBF_NC, 2, nc);
 	}
 
 	ret = mt7996_tm_txbf_profile_tag_write(phy, pfmu_idx, tag);
@@ -1922,7 +1924,7 @@ mt7996_tm_txbf_set_tx(struct mt7996_phy *phy, u16 *val)
 		mt7996_tm_set_rx_frames(phy, false);
 		mt7996_tm_set_tx_frames(phy, false);
 		mt7996_mcu_bf_pfmu_tag_read(phy, 2, true);
-		tag->t1.invalid_prof = false;
+		SET_T1(INVALID_PROF, 0, false);
 		mt7996_tm_txbf_profile_tag_write(phy, 2, tag);
 		td->bf_ever_en = true;
 
@@ -1939,7 +1941,7 @@ mt7996_tm_txbf_set_tx(struct mt7996_phy *phy, u16 *val)
 			td->bf_ever_en = false;
 
 			mt7996_mcu_bf_pfmu_tag_read(phy, 2, true);
-			tag->t1.invalid_prof = true;
+			SET_T1(INVALID_PROF, 0, true);
 			mt7996_tm_txbf_profile_tag_write(phy, 2, tag);
 		}
 	}
@@ -2063,7 +2065,7 @@ mt7996_tm_set_txbf(struct mt7996_phy *phy)
 		else if (td->txbf_act == MT76_TM_TXBF_ACT_PROFILE_TAG_READ)
 			return mt7996_mcu_bf_pfmu_tag_read(phy, pfmu_idx, bfer);
 
-		tag->t1.invalid_prof = !!val[0];
+		SET_T1(INVALID_PROF, 0, !!val[0]);
 
 		return 0;
 	}

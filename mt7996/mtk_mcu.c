@@ -475,6 +475,68 @@ mt7996_ibf_phase_assign(struct mt7996_dev *dev,
 	}
 }
 
+static void
+mt7996_mcu_dump_txbf_pfmu_tag(struct mt7996_dev *dev,
+			      const struct mt7996_pfmu_tag_event *tag)
+{
+#define T1(m, i)	le32_get_bits(tag->t1.dw[i], PFMU_T1_DW##i##_##m)
+#define T1_SNR(n)	le32_get_bits(tag->t1.dw[4 + (n) / 4], PFMU_T1_SNR_STS(n))
+#define T2(m, i)	le32_get_bits(tag->t2.dw[i], PFMU_T2_DW##i##_##m)
+	struct device *d = dev->mt76.dev;
+	const __le32 *t1 = tag->t1.dw, *t2 = tag->t2.dw;
+
+	dev_info(d, "=================== TXBf Profile Tag1 Info ==================\n");
+	dev_info(d, "DW0 = 0x%08x, DW1 = 0x%08x, DW2 = 0x%08x\n",
+		 le32_to_cpu(t1[0]), le32_to_cpu(t1[1]), le32_to_cpu(t1[2]));
+	dev_info(d, "DW3 = 0x%08x, DW4 = 0x%08x, DW5 = 0x%08x\n\n",
+		 le32_to_cpu(t1[3]), le32_to_cpu(t1[4]), le32_to_cpu(t1[5]));
+	dev_info(d, "PFMU ID = %d              Invalid status = %d\n",
+		 T1(PFMU_IDX, 0), T1(INVALID_PROF, 0));
+	dev_info(d, "iBf/eBf = %d\n\n", T1(EBF, 0));
+	dev_info(d, "DBW   = %d\n", T1(DATA_BW, 0));
+	dev_info(d, "SU/MU = %d\n", T1(IS_MU, 0));
+	dev_info(d,
+		 "nrow = %d, ncol = %d, ng = %d, LM = %d, CodeBook = %d MobCalEn = %d\n",
+		 T1(NR, 0), T1(NC, 0), T1(NGROUP, 0), T1(LM, 0), T1(CODEBOOK, 0),
+		 T1(MOB_CAL_EN, 3));
+
+	if (T1(LM, 0) <= BF_LM_HE)
+		dev_info(d, "RU start = %d, RU end = %d\n",
+			 T1(RU_START_ID, 3), T1(RU_END_ID, 3));
+	else
+		dev_info(d, "PartialBW = %d\n", T1(PARTIAL_BW_INFO, 3));
+
+	dev_info(d, "Mem Col1 = %d, Mem Row1 = %d, Mem Col2 = %d, Mem Row2 = %d\n",
+		 T1(COL_ID_LO, 1), T1(ROW_ID_LO, 1), T1(COL_ID_HI, 1), T1(ROW_ID_HI, 1));
+	dev_info(d, "Mem Col3 = %d, Mem Row3 = %d, Mem Col4 = %d, Mem Row4 = %d\n\n",
+		 T1(COL_ID_LO, 2), T1(ROW_ID_LO, 2), T1(COL_ID_HI, 2), T1(ROW_ID_HI, 2));
+	dev_info(d,
+		 "STS0_SNR = 0x%02x, STS1_SNR = 0x%02x, STS2_SNR = 0x%02x, STS3_SNR = 0x%02x\n",
+		 T1_SNR(0), T1_SNR(1), T1_SNR(2), T1_SNR(3));
+	dev_info(d,
+		 "STS4_SNR = 0x%02x, STS5_SNR = 0x%02x, STS6_SNR = 0x%02x, STS7_SNR = 0x%02x\n",
+		 T1_SNR(4), T1_SNR(5), T1_SNR(6), T1_SNR(7));
+	dev_info(d, "=============================================================\n");
+
+	dev_info(d, "=================== TXBf Profile Tag2 Info ==================\n");
+	dev_info(d, "DW0 = 0x%08x, DW1 = 0x%08x, DW2 = 0x%08x\n",
+		 le32_to_cpu(t2[0]), le32_to_cpu(t2[1]), le32_to_cpu(t2[2]));
+	dev_info(d, "DW3 = 0x%08x, DW4 = 0x%08x\n\n",
+		 le32_to_cpu(t2[3]), le32_to_cpu(t2[4]));
+	dev_info(d, "Smart antenna ID = 0x%x,  SE index = %d\n",
+		 T2(SMART_ANT, 0), T2(SE_IDX, 0));
+	dev_info(d, "Timeout = 0x%x\n", T2(IBF_TIMEOUT, 1));
+	dev_info(d, "Desired BW = %d, Desired Ncol = %d, Desired Nrow = %d\n",
+		 T2(IBF_DATA_BW, 2), T2(IBF_NC, 2), T2(IBF_NR, 2));
+	dev_info(d, "Desired RU Allocation = %d\n", T2(IBF_RU, 2));
+	dev_info(d, "Mobility DeltaT = %d, Mobility LQ = %d\n",
+		 T2(MOB_DELTA_T, 3), T2(MOB_LQ_RESULT, 3));
+	dev_info(d, "=============================================================\n");
+#undef T1
+#undef T1_SNR
+#undef T2
+}
+
 void
 mt7996_mcu_rx_bf_event(struct mt7996_dev *dev, struct sk_buff *skb)
 {
@@ -485,70 +547,9 @@ mt7996_mcu_rx_bf_event(struct mt7996_dev *dev, struct sk_buff *skb)
 	dev_info(dev->mt76.dev, " bf_event tag = %d\n", event->tag);
 
 	switch (event->tag) {
-	case UNI_EVENT_BF_PFMU_TAG: {
-
-		struct mt7996_pfmu_tag_event *tag;
-		u32 *raw_t1, *raw_t2;
-
-		tag = (struct mt7996_pfmu_tag_event *) skb->data;
-
-		raw_t1 = (u32 *)&tag->t1;
-		raw_t2 = (u32 *)&tag->t2;
-
-		dev_info(dev->mt76.dev, "=================== TXBf Profile Tag1 Info ==================\n");
-		dev_info(dev->mt76.dev,
-			 "DW0 = 0x%08x, DW1 = 0x%08x, DW2 = 0x%08x\n",
-			 raw_t1[0], raw_t1[1], raw_t1[2]);
-		dev_info(dev->mt76.dev,
-			 "DW4 = 0x%08x, DW5 = 0x%08x, DW6 = 0x%08x\n\n",
-			 raw_t1[3], raw_t1[4], raw_t1[5]);
-		dev_info(dev->mt76.dev, "PFMU ID = %d              Invalid status = %d\n",
-			 tag->t1.pfmu_idx, tag->t1.invalid_prof);
-		dev_info(dev->mt76.dev, "iBf/eBf = %d\n\n", tag->t1.ebf);
-		dev_info(dev->mt76.dev, "DBW   = %d\n", tag->t1.data_bw);
-		dev_info(dev->mt76.dev, "SU/MU = %d\n", tag->t1.is_mu);
-		dev_info(dev->mt76.dev,
-			 "nrow = %d, ncol = %d, ng = %d, LM = %d, CodeBook = %d MobCalEn = %d\n",
-			 tag->t1.nr, tag->t1.nc, tag->t1.ngroup, tag->t1.lm, tag->t1.codebook,
-			 tag->t1.mob_cal_en);
-
-		if (tag->t1.lm <= BF_LM_HE)
-			dev_info(dev->mt76.dev, "RU start = %d, RU end = %d\n",
-				 tag->t1.field.ru_start_id, tag->t1.field.ru_end_id);
-		else
-			dev_info(dev->mt76.dev, "PartialBW = %d\n",
-				 tag->t1.bw_info.partial_bw_info);
-
-		dev_info(dev->mt76.dev, "Mem Col1 = %d, Mem Row1 = %d, Mem Col2 = %d, Mem Row2 = %d\n",
-			 tag->t1.col_id1, tag->t1.row_id1, tag->t1.col_id2, tag->t1.row_id2);
-		dev_info(dev->mt76.dev, "Mem Col3 = %d, Mem Row3 = %d, Mem Col4 = %d, Mem Row4 = %d\n\n",
-			 tag->t1.col_id3, tag->t1.row_id3, tag->t1.col_id4, tag->t1.row_id4);
-		dev_info(dev->mt76.dev,
-			 "STS0_SNR = 0x%02x, STS1_SNR = 0x%02x, STS2_SNR = 0x%02x, STS3_SNR = 0x%02x\n",
-			 tag->t1.snr_sts0, tag->t1.snr_sts1, tag->t1.snr_sts2, tag->t1.snr_sts3);
-		dev_info(dev->mt76.dev,
-			 "STS4_SNR = 0x%02x, STS5_SNR = 0x%02x, STS6_SNR = 0x%02x, STS7_SNR = 0x%02x\n",
-			 tag->t1.snr_sts4, tag->t1.snr_sts5, tag->t1.snr_sts6, tag->t1.snr_sts7);
-		dev_info(dev->mt76.dev, "=============================================================\n");
-
-		dev_info(dev->mt76.dev, "=================== TXBf Profile Tag2 Info ==================\n");
-		dev_info(dev->mt76.dev,
-			 "DW0 = 0x%08x, DW1 = 0x%08x, DW2 = 0x%08x\n",
-			 raw_t2[0], raw_t2[1], raw_t2[2]);
-		dev_info(dev->mt76.dev,
-			 "DW3 = 0x%08x, DW4 = 0x%08x, DW5 = 0x%08x\n\n",
-			 raw_t2[3], raw_t2[4], raw_t2[5]);
-		dev_info(dev->mt76.dev, "Smart antenna ID = 0x%x,  SE index = %d\n",
-			 tag->t2.smart_ant, tag->t2.se_idx);
-		dev_info(dev->mt76.dev, "Timeout = 0x%x\n", tag->t2.ibf_timeout);
-		dev_info(dev->mt76.dev, "Desired BW = %d, Desired Ncol = %d, Desired Nrow = %d\n",
-			 tag->t2.ibf_data_bw, tag->t2.ibf_nc, tag->t2.ibf_nr);
-		dev_info(dev->mt76.dev, "Desired RU Allocation = %d\n", tag->t2.ibf_ru);
-		dev_info(dev->mt76.dev, "Mobility DeltaT = %d, Mobility LQ = %d\n",
-			 tag->t2.mob_delta_t, tag->t2.mob_lq_result);
-		dev_info(dev->mt76.dev, "=============================================================\n");
+	case UNI_EVENT_BF_PFMU_TAG:
+		mt7996_mcu_dump_txbf_pfmu_tag(dev, (struct mt7996_pfmu_tag_event *)skb->data);
 		break;
-	}
 	case UNI_EVENT_BF_STAREC: {
 
 		struct mt7996_mcu_bf_starec_read *r;
