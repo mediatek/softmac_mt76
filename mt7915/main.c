@@ -852,7 +852,7 @@ int mt7915_mac_sta_add(struct mt76_dev *mdev, struct ieee80211_vif *vif,
 	int idx;
 
 	if (mtk_wed_device_active(&dev->mt76.mmio.wed) &&
-	    !is_mt7915(&dev->mt76) &&
+	    !mt7915_is_limited_wtbl(dev) &&
 	    test_bit(MT_WCID_FLAG_4ADDR, &msta->wcid.flags))
 		idx = __mt76_wcid_alloc(mdev->wcid_mask, MT76_WED_WDS_MIN,
 					MT76_WED_WDS_SIZE);
@@ -1489,7 +1489,7 @@ static void mt7915_sta_set_4addr(struct ieee80211_hw *hw,
 	}
 
 	if (mtk_wed_device_active(&dev->mt76.mmio.wed) && enabled &&
-	    !is_mt7915(&dev->mt76) &&
+	    !mt7915_is_limited_wtbl(dev) &&
 	    (msta->wcid.idx < MT76_WED_WDS_MIN ||
 	     msta->wcid.idx >= MT76_WED_WDS_MIN + MT76_WED_WDS_SIZE)) {
 		/* When WDS is enabled, WED and firmware agree to use special
@@ -2042,7 +2042,7 @@ mt7915_net_fill_forward_path(struct ieee80211_hw *hw,
 	path->mtk_wdma.bss = mvif->mt76.idx;
 	path->mtk_wdma.queue = phy != &dev->phy;
 	if (test_bit(MT_WCID_FLAG_4ADDR, &msta->wcid.flags) ||
-	    is_mt7915(&dev->mt76))
+	    mt7915_is_limited_wtbl(dev))
 		path->mtk_wdma.wcid = msta->wcid.idx;
 	else
 		path->mtk_wdma.wcid = 0x3ff;

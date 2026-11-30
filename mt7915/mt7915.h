@@ -836,6 +836,12 @@ static inline u16 mt7915_wtbl_size(struct mt7915_dev *dev)
 	return MT7916_WTBL_SIZE;
 }
 
+static inline bool mt7915_is_limited_wtbl(struct mt7915_dev *dev)
+{
+#define MT7915_WED_WCID_LIMIT	BIT(8)
+	return MT7915_WTBL_STA_SIZE <= MT7915_WED_WCID_LIMIT;
+}
+
 static inline u16 mt7915_eeprom_size(struct mt7915_dev *dev)
 {
 	return is_mt7915(&dev->mt76) ? MT7915_EEPROM_SIZE : MT7916_EEPROM_SIZE;
