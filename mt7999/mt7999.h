@@ -51,9 +51,8 @@
 #define MT7999_FIRMWARE_TM		"mediatek/mt7999/mt7999_fw_tm.bin"
 
 #define MT7999_EEPROM_DEFAULT		"mediatek/mt7999/mt7999_eeprom.bin"
-#define MT7999_EEPROM_DEFAULT_INT	"mediatek/mt7999/mt7999_eeprom_2i5i6i.bin"
+#define MT7999_EEPROM_DEFAULT_44	"mediatek/mt7999/mt7999_eeprom_44.bin"
 #define MT7999_EEPROM_DEFAULT_233	"mediatek/mt7999/mt7999_eeprom_233.bin"
-#define MT7999_EEPROM_DEFAULT_233_INT	"mediatek/mt7999/mt7999_eeprom_233_2i5i6i.bin"
 
 #define MT7999_EEPROM_SIZE		0x6400
 #define MT7999_EEPROM_CAL_DATA_SIZE	0x1000
@@ -148,6 +147,7 @@ enum mt7999_ram_type {
 
 enum mt7999_var_type {
 	MT7999_VAR_TYPE_444,
+	MT7999_VAR_TYPE_44,
 	MT7999_VAR_TYPE_233,
 };
 
@@ -176,6 +176,7 @@ enum mt7999_ddie_type {
 };
 
 enum mt7999_adie_type {
+	ADIE_NONE,
 	ADIE_7975,
 	ADIE_7976,
 	ADIE_7977,
@@ -1014,8 +1015,8 @@ struct mt7999_dev {
 
 	u8 wtbl_size_group;
 	struct {
-		u8 type:4;
-		u8 fem:4;
+		u8 type;
+		u8 adie[__MT_MAX_BAND];
 	} var;
 
 	struct mt7999_vow_ctrl vow;
@@ -1489,6 +1490,16 @@ int mt7999_mcu_set_vow_feature_ctrl(struct mt7999_phy *phy, unsigned long flags)
 void mt7999_mcu_wmm_pbc_work(struct work_struct *work);
 int mt7999_mcu_ba_trigger_enable(struct mt7999_dev *dev, u8 enable);
 int mt7999_mcu_init_rx_airtime(struct mt7999_dev *dev);
+
+static inline enum mt7999_fem_type
+mt7999_band_fem(struct mt7999_dev *dev, enum mt76_band_id band)
+{
+	if (dev->var.adie[band] == ADIE_7975 ||
+	    dev->var.adie[band] == ADIE_7978 ||
+	    dev->var.adie[band] == ADIE_7979)
+		return MT7999_FEM_INT;
+	return MT7999_FEM_EXT;
+}
 
 static inline bool mt7999_has_hwrro(struct mt7999_dev *dev)
 {

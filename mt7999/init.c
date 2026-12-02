@@ -1362,6 +1362,8 @@ static int mt7999_variant_type_init(struct mt7999_dev *dev)
 
 	if (adie_comb[MT_BAND0] == MT_PAD_GPIO_ADIE_7770)
 		var_type = MT7999_VAR_TYPE_233;
+	else if (!adie_comb[MT_BAND2])
+		var_type = MT7999_VAR_TYPE_44;
 	else
 		var_type = MT7999_VAR_TYPE_444;
 
@@ -1370,23 +1372,51 @@ static int mt7999_variant_type_init(struct mt7999_dev *dev)
 	return 0;
 }
 
-static int mt7999_variant_fem_init(struct mt7999_dev *dev)
+static int mt7999_variant_adie_init(struct mt7999_dev *dev)
 {
-	u32 regval;
-	u16 adie_id;
-	int ret;
+	u8 band;
 
-	ret = mt7999_mcu_rf_regval(dev, MT_ADIE_CHIP_ID(MT_BAND0),
-				   &regval, false, false);
-	if (ret)
-		return ret;
+	for (band = MT_BAND0; band < __MT_MAX_BAND; band++) {
+		u16 adie_id;
+		u32 regval;
+		int ret;
 
-	adie_id = u32_get_bits(regval, MT_ADIE_CHIP_ID_MASK);
-	/* TODO: add mixed mode support */
-	if (adie_id == 0x7975)
-		dev->var.fem = MT7999_FEM_INT;
-	else
-		dev->var.fem = MT7999_FEM_EXT;
+		ret = mt7999_mcu_rf_regval(dev, MT_ADIE_CHIP_ID(band),
+					   &regval, false, false);
+		if (ret)
+			return ret;
+
+		adie_id = u32_get_bits(regval, MT_ADIE_CHIP_ID_MASK);
+		switch (adie_id) {
+		case 0x7975:
+			dev->var.adie[band] = ADIE_7975;
+			break;
+		case 0x7976:
+			dev->var.adie[band] = ADIE_7976;
+			break;
+		case 0x7977:
+			dev->var.adie[band] = ADIE_7977;
+			break;
+		case 0x7978:
+			dev->var.adie[band] = ADIE_7978;
+			break;
+		case 0x7979:
+			dev->var.adie[band] = ADIE_7979;
+			break;
+		case 0x7777:
+			dev->var.adie[band] = ADIE_7777;
+			break;
+		case 0x7770:
+			dev->var.adie[band] = ADIE_7770;
+			break;
+		case 0x7773:
+			dev->var.adie[band] = ADIE_7773;
+			break;
+		default:
+			dev->var.adie[band] = ADIE_NONE;
+			break;
+		}
+	}
 
 	return 0;
 }
@@ -1478,7 +1508,7 @@ static int mt7999_init_hardware(struct mt7999_dev *dev)
 	if (ret)
 		return ret;
 
-	ret = mt7999_variant_fem_init(dev);
+	ret = mt7999_variant_adie_init(dev);
 	if (ret)
 		return ret;
 

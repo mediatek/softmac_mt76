@@ -2929,24 +2929,16 @@ mt7999_background_radar_handle_7975_ifem(struct ieee80211_hw *hw,
 	struct mt7999_dev *dev = mt7999_hw_dev(hw);
 	struct cfg80211_chan_def *rdd2_chandef, *c = user_chandef;
 	struct ieee80211_channel *first_chan;
-	bool is_ifem_adie, expand = false;
 	enum subchan_state {
 		SUBCHAN_NOT_READY,
 		SUBCHAN_PRIMARY_READY,
 		SUBCHAN_SECONDARY_READY,
 	};
 	enum subchan_state state = SUBCHAN_NOT_READY;
+	bool expand = false;
 
-	switch (mt76_chip(&dev->mt76)) {
-	case MT7999_DEVICE_ID:
-		is_ifem_adie = dev->var.fem == MT7999_FEM_INT &&
-			       dev->var.type != MT7999_VAR_TYPE_233;
-		break;
-	default:
-		return;
-	}
-
-	if (!user_chandef || (!is_ifem_adie && !bkg_max80))
+	if (!user_chandef ||
+	    (dev->var.adie[MT_BAND0] != ADIE_7975 && !bkg_max80))
 		goto out;
 
 	switch (user_chandef->width) {

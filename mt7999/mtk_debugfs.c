@@ -356,14 +356,16 @@ static int mt7999_dump_version(struct seq_file *s, void *data)
 		mt7999_mcu_rf_regval(dev, MT_ADIE_CHIP_ID(adie_idx),
 				     &regval, false, false);
 		adie_chip_id = FIELD_GET(MT_ADIE_CHIP_ID_MASK, regval);
+		if (!adie_chip_id) {
+			seq_printf(s, "Adie %d: N/A\n", adie_idx);
+			continue;
+		}
+
 		adie_chip_ver = FIELD_GET(MT_ADIE_VERSION_MASK, regval);
-		if (adie_chip_id)
-			seq_printf(s, "Adie %d: ID = 0x%04x, Ver = 0x%04x\n",
-				   adie_idx, adie_chip_id, adie_chip_ver);
-		else
-			seq_printf(s, "Adie %d: ID = N/A, Ver = N/A\n", adie_idx);
+		seq_printf(s, "Adie %d: ID = 0x%04x, Ver = 0x%04x, Type = %s\n",
+			   adie_idx, adie_chip_id, adie_chip_ver,
+			   fem_type[mt7999_band_fem(dev, adie_idx)]);
 	}
-	seq_printf(s, "FEM type: %s\n", fem_type[dev->var.fem]);
 
 	return 0;
 }

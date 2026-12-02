@@ -36,13 +36,11 @@ const char *mt7999_eeprom_name(struct mt7999_dev *dev)
 	default:
 		switch (dev->var.type) {
 		case MT7999_VAR_TYPE_233:
-			if (dev->var.fem == MT7999_FEM_INT)
-				return MT7999_EEPROM_DEFAULT_233_INT;
 			return MT7999_EEPROM_DEFAULT_233;
+		case MT7999_VAR_TYPE_44:
+			return MT7999_EEPROM_DEFAULT_44;
 		case MT7999_VAR_TYPE_444:
 		default:
-			if (dev->var.fem == MT7999_FEM_INT)
-				return MT7999_EEPROM_DEFAULT_INT;
 			return MT7999_EEPROM_DEFAULT;
 		}
 	}
@@ -59,22 +57,34 @@ mt7999_eeprom_parse_stream(const u8 *eeprom, u8 band_idx, u8 *path,
 	*nss = u8_get_bits(eeprom[offset + 2], MT_EE_WIFI_CONF_STREAM_NUM);
 }
 
-static bool mt7999_eeprom_variant_valid(struct mt7999_dev *dev, const u8 *def)
+static inline bool
+mt7999_eeprom_variant_fem_valid(struct mt7999_dev *dev, const u8 *eep)
 {
-#define FEM_INT	0
-#define FEM_EXT	3
-	u8 *eeprom = dev->mt76.eeprom.data, fem[2];
+#define FEM_INT		0
+#define FEM_EXT		3
+#define FEM_TYPE(_t)	((_t) == FEM_EXT ? MT7999_FEM_EXT : MT7999_FEM_INT)
+	u8 i, type;
+
+	for (i = 0; i < __MT_MAX_BAND; i++) {
+		if (dev->var.adie[i] == ADIE_NONE)
+			continue;
+
+		type = u8_get_bits(eep[MT_EE_WIFI_CONF(i)], MT_EE_WIFI_CONF_PA_LNA);
+		if ((type != FEM_EXT && type != FEM_INT) ||
+		    mt7999_band_fem(dev, i) != FEM_TYPE(type))
+			return false;
+	}
+
+	return true;
+}
+
+static bool
+mt7999_eeprom_variant_valid(struct mt7999_dev *dev, const u8 *def)
+{
+	u8 *eeprom = dev->mt76.eeprom.data;
 	int i;
 
-	for (i = 0; i < 2; i++)
-		fem[i] = u8_get_bits(eeprom[MT_EE_WIFI_CONF(i)],
-				     MT_EE_WIFI_CONF_PA_LNA);
-
-	if (dev->var.fem == MT7999_FEM_EXT &&
-	    !(fem[0] == FEM_EXT && fem[1] == FEM_EXT))
-		return false;
-	else if (dev->var.fem == MT7999_FEM_INT &&
-		 !(fem[0] == FEM_INT && fem[1] == FEM_INT))
+	if (!mt7999_eeprom_variant_fem_valid(dev, eeprom))
 		return false;
 
 	for (i = 0; i < __MT_MAX_BAND; i++) {
@@ -131,6 +141,15 @@ mt7999_eeprom_check_or_use_default(struct mt7999_dev *dev)
 	if (dev->eeprom_mode != EEPROM_MODE_DEFAULT_BIN &&
 	    mt7999_eeprom_variant_valid(dev, fw->data))
 		goto out;
+
+	/* Validate default bin's FEM type and abort probing if mismatched
+	 * to prevent invalid usage.
+	 */
+	if (!mt7999_eeprom_variant_fem_valid(dev, fw->data)) {
+		dev_err(dev->mt76.dev, "Invalid default bin FEM type\n");
+		ret = -EINVAL;
+		goto out;
+	}
 
 	memcpy(eeprom, fw->data, MT7999_EEPROM_SIZE);
 	dev->eeprom_mode = EEPROM_MODE_DEFAULT_BIN;
@@ -222,7 +241,9 @@ static int mt7999_eeprom_load(struct mt7999_dev *dev)
 	int i, ret;
 	u16 adie_ofs = MT7999_EFUSE_BASE_OFFS_ADIE1 - MT7999_EFUSE_BASE_OFFS_ADIE0;
 
-	mt7999_eeprom_check_or_use_default(dev);
+	ret = mt7999_eeprom_check_or_use_default(dev);
+	if (ret)
+		return ret;
 
 	/* check if any calibrated data in efuse */
 	ret = mt7999_mcu_get_eeprom(dev, MT_EE_WIFI_CONF_BASE, buf,

@@ -2526,9 +2526,8 @@ mt7999_tm_efuse_update_is_valid(struct mt7999_dev *dev, u32 eep_offset,
 		[ADIE_7773] = COMMON_FT_REGION,
 		[ADIE_7770] = COMMON_FT_REGION,
 	};
+	u8 adie, read_buf[MT76_TM_EEPROM_BLOCK_SIZE], *eeprom = dev->mt76.eeprom.data;
 	static const struct efuse_region *prot_offs;
-	u8 read_buf[MT76_TM_EEPROM_BLOCK_SIZE], *eeprom = dev->mt76.eeprom.data;
-	int adies[__MT_MAX_BAND];
 	int ret, i = 0;
 	u16 base;
 
@@ -2549,36 +2548,37 @@ mt7999_tm_efuse_update_is_valid(struct mt7999_dev *dev, u32 eep_offset,
 
 	switch (mt76_chip(&dev->mt76)) {
 	case MT7999_DEVICE_ID:
-		if (dev->var.type == MT7999_VAR_TYPE_233) {
-			adies[MT_BAND0] = ADIE_7770;
-			adies[MT_BAND1] = dev->var.fem == MT7999_FEM_INT ?
-							  ADIE_7773 : ADIE_7777;
-			adies[MT_BAND2] = ADIE_7773;
-		} else if (dev->var.fem == MT7999_FEM_INT) {
-			adies[MT_BAND0] = ADIE_7975;
-			adies[MT_BAND1] = ADIE_7979;
-			adies[MT_BAND2] = ADIE_7979;
-		} else {
-			adies[MT_BAND0] = ADIE_7976;
-			adies[MT_BAND1] = ADIE_7777;
-			adies[MT_BAND2] = ADIE_7777;
-		}
-
-		if (efuse_offset < MT7999_EFUSE_BASE_OFFS_ADIE0) {
+		switch (efuse_offset) {
+		case MT7999_EFUSE_BASE_OFFS_DDIE ... (MT7999_EFUSE_BASE_OFFS_ADIE0 - 1):
 			base = MT7999_EFUSE_BASE_OFFS_DDIE;
 			prot_offs = ddie_prot_offs[DDIE_7999];
-		} else if (efuse_offset >= MT7999_EFUSE_BASE_OFFS_ADIE0 &&
-			   efuse_offset < MT7999_EFUSE_BASE_OFFS_ADIE2) {
+			break;
+		case MT7999_EFUSE_BASE_OFFS_ADIE0 ... (MT7999_EFUSE_BASE_OFFS_ADIE2 - 1):
 			base = MT7999_EFUSE_BASE_OFFS_ADIE0;
-			prot_offs = adie_prot_offs[adies[MT_BAND0]];
-		} else if (efuse_offset >= MT7999_EFUSE_BASE_OFFS_ADIE2 &&
-			   efuse_offset < MT7999_EFUSE_BASE_OFFS_ADIE1) {
+			adie = dev->var.adie[MT_BAND0];
+			if (adie == ADIE_NONE)
+				return false;
+
+			prot_offs = adie_prot_offs[adie];
+			break;
+		case MT7999_EFUSE_BASE_OFFS_ADIE2 ... (MT7999_EFUSE_BASE_OFFS_ADIE1 - 1):
 			base = MT7999_EFUSE_BASE_OFFS_ADIE2;
-			prot_offs = adie_prot_offs[adies[MT_BAND2]];
-		} else {
+			adie = dev->var.adie[MT_BAND2];
+			if (adie == ADIE_NONE)
+				return false;
+
+			prot_offs = adie_prot_offs[adie];
+			break;
+		default:
 			base = MT7999_EFUSE_BASE_OFFS_ADIE1;
-			prot_offs = adie_prot_offs[adies[MT_BAND1]];
+			adie = dev->var.adie[MT_BAND1];
+			if (adie == ADIE_NONE)
+				return false;
+
+			prot_offs = adie_prot_offs[adie];
+			break;
 		}
+
 		break;
 	default:
 		return false;

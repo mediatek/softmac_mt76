@@ -6385,14 +6385,6 @@ mt7999_mcu_get_cal_free_data(struct mt7999_dev *dev)
 		{ 0x59, 0x1159 }, { 0x69, 0x1169 }, { 0x6a, 0x116a },
 		{ 0x7a, 0x117a }, { 0x7c, 0x117c }, { 0x7e, 0x117e },
 	};
-	static const struct cal_free_data cal_7979[] = {
-		{ 0x4c, 0x114c}, { 0x4d, 0x114d}, { 0x4e, 0x114e},
-		{ 0x4f, 0x114f}, { 0x50, 0x1150}, { 0x51, 0x1151},
-		{ 0x53, 0x1153}, { 0x55, 0x1155}, { 0x57, 0x1157},
-		{ 0x59, 0x1159}, { 0x69, 0x1169}, { 0x6a, 0x116a},
-		{ 0x7a, 0x117a}, { 0x7c, 0x117c}, { 0x7e, 0x117e},
-	};
-#if 0
 	static const struct cal_free_data cal_7978[] = {
 		{ 0x4c, 0x114c }, { 0x4d, 0x114d }, { 0x4e, 0x114e },
 		{ 0x4f, 0x114f }, { 0x50, 0x1150 }, { 0x51, 0x1151 },
@@ -6400,6 +6392,13 @@ mt7999_mcu_get_cal_free_data(struct mt7999_dev *dev)
 		{ 0x59, 0x1159 }, { 0x90, 0x1169 }, { 0x91, 0x116b },
 		{ 0x94, 0x116a }, { 0x95, 0x116c }, { 0xa6, 0x117a },
 		{ 0xa8, 0x117c }, { 0xaa, 0x117e },
+	};
+	static const struct cal_free_data cal_7979[] = {
+		{ 0x4c, 0x114c}, { 0x4d, 0x114d}, { 0x4e, 0x114e},
+		{ 0x4f, 0x114f}, { 0x50, 0x1150}, { 0x51, 0x1151},
+		{ 0x53, 0x1153}, { 0x55, 0x1155}, { 0x57, 0x1157},
+		{ 0x59, 0x1159}, { 0x69, 0x1169}, { 0x6a, 0x116a},
+		{ 0x7a, 0x117a}, { 0x7c, 0x117c}, { 0x7e, 0x117e},
 	};
 	static const struct cal_free_data cal_7777[] = {
 		{ 0x47, 0x1147 }, { 0x48, 0x1148 }, { 0x49, 0x1149 },
@@ -6410,7 +6409,6 @@ mt7999_mcu_get_cal_free_data(struct mt7999_dev *dev)
 		{ 0x7e, 0x117e }, { 0x80, 0x1180 }, { 0x81, 0x1181 },
 		{ 0x82, 0x1182 },
 	};
-#endif
 	const struct cal_free_data *cal_arr[__MT_MAX_BAND];
 	u16 cal_arr_len[__MT_MAX_BAND] = {};
 	u8 *eeprom = (u8 *)dev->mt76.eeprom.data;
@@ -6421,30 +6419,34 @@ mt7999_mcu_get_cal_free_data(struct mt7999_dev *dev)
 		cal_arr_len[_band] = ARRAY_SIZE(cal_##_adie);	\
 	} while (0)
 
-	switch (mt76_chip(&dev->mt76)) {
-	case MT7999_DEVICE_ID:
-		if (dev->var.type == MT7999_VAR_TYPE_233)
-			return 0;
-
-		if (dev->var.fem == MT7999_FEM_INT) {
-			CAL_ARR(0, 7975);
-			CAL_ARR(1, 7979);
-			CAL_ARR(2, 7979);
-		} else {
-			CAL_ARR(0, 7976);
-			CAL_ARR(1, 7977);
-			CAL_ARR(2, 7977);
-		}
-		break;
-	default:
-		return -EINVAL;
-	}
-
 	for (band = 0; band < __MT_MAX_BAND; band++) {
 		u8 buf[MT7999_EEPROM_BLOCK_SIZE];
 		const struct cal_free_data *cal;
 		u16 prev_block_idx = -1;
 		u16 adie_base;
+
+		switch (dev->var.adie[band]) {
+		case ADIE_7975:
+			CAL_ARR(band, 7975);
+			break;
+		case ADIE_7976:
+			CAL_ARR(band, 7976);
+			break;
+		case ADIE_7977:
+			CAL_ARR(band, 7977);
+			break;
+		case ADIE_7978:
+			CAL_ARR(band, 7978);
+			break;
+		case ADIE_7979:
+			CAL_ARR(band, 7979);
+			break;
+		case ADIE_7777:
+			CAL_ARR(band, 7777);
+			break;
+		default:
+			break;
+		}
 
 		if (!cal_arr_len[band])
 			continue;
@@ -7835,7 +7837,7 @@ int mt7999_mcu_rdd_background_disable_timer(struct mt7999_dev *dev, bool disable
 		.disable_timer = disable_timer,
 	};
 
-	if (dev->var.fem == MT7999_FEM_INT)
+	if (dev->var.adie[MT_BAND0] != ADIE_7976)
 		return 0;
 
 	switch (dev->mt76.region) {
