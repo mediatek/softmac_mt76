@@ -367,6 +367,8 @@ static void mt76_roc_complete(struct mt76_phy *phy)
 		mutex_unlock(&dev->mutex);
 		mt76_set_channel(phy, &phy->main_chandef, false);
 		mutex_lock(&dev->mutex);
+	} else {
+		phy->offchannel = false;
 	}
 
 	if (ieee80211_vif_is_mld(phy->roc_vif)) {

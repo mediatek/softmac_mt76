@@ -103,7 +103,10 @@ void mt76_scan_work(struct work_struct *work)
 		mt76_scan_complete(dev, false);
 		mutex_unlock(&dev->mutex);
 
-		mt76_set_channel(phy, &phy->main_chandef, false);
+		if (phy->main_chandef.chan)
+			mt76_set_channel(phy, &phy->main_chandef, false);
+		else
+			phy->offchannel = false;
 
 		return;
 	}
