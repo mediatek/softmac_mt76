@@ -1622,7 +1622,10 @@ static int mt7996_parse_afc_table(struct mt7996_dev *dev, struct nlattr *tb, int
 {
 	int ch, bw, err = 0;
 	struct mt76_dev *mdev = &dev->mt76;
-	s8 **table;
+	s8 *table;
+
+	if (nla_len(tb) != MAX_CHANNEL_NUM_6G * afc_power_table_num)
+		return -EINVAL;
 
 	if (!mdev->afc_power_table)
 		err = mt7996_alloc_afc_table(dev);
@@ -1635,8 +1638,8 @@ static int mt7996_parse_afc_table(struct mt7996_dev *dev, struct nlattr *tb, int
 	table = nla_data(tb);
 
 	for (ch = 0; ch < MAX_CHANNEL_NUM_6G; ch++) {
-		memcpy(mdev->afc_power_table[ch], table[ch],
-			afc_power_table_num * sizeof(s8));
+		memcpy(mdev->afc_power_table[ch], table + ch * afc_power_table_num,
+		       afc_power_table_num * sizeof(s8));
 		for (bw = 0; bw < afc_power_table_num; bw++)
 			if (mdev->afc_power_table[ch][bw] != AFC_INVALID_POWER)
 				mdev->afc_power_table[ch][bw] -= delta;
