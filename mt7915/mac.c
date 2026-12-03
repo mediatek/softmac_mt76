@@ -1450,7 +1450,7 @@ mt7915_mac_full_reset(struct mt7915_dev *dev)
 	if (phy2)
 		INIT_LIST_HEAD(&phy2->stats_list);
 
-	i = mt76_wcid_alloc(dev->mt76.wcid_mask, MT7915_WTBL_STA);
+	i = mt76_wcid_alloc(dev->mt76.wcid_mask, MT7915_WTBL_STA_SIZE);
 	dev->mt76.global_wcid.idx = i;
 	dev->recovery.hw_full_reset = false;
 

@@ -857,7 +857,7 @@ int mt7915_mac_sta_add(struct mt76_dev *mdev, struct ieee80211_vif *vif,
 		idx = __mt76_wcid_alloc(mdev->wcid_mask, MT76_WED_WDS_MIN,
 					MT76_WED_WDS_SIZE);
 	else
-		idx = mt76_wcid_alloc(mdev->wcid_mask, MT7915_WTBL_STA);
+		idx = mt76_wcid_alloc(mdev->wcid_mask, MT7915_WTBL_STA_SIZE);
 
 	if (idx < 0)
 		return -ENOSPC;
@@ -2029,7 +2029,7 @@ mt7915_net_fill_forward_path(struct ieee80211_hw *hw,
 	if (!mtk_wed_device_active(wed))
 		return -ENODEV;
 
-	if (msta->wcid.idx > MT7915_WTBL_STA)
+	if (msta->wcid.idx >= MT7915_WTBL_STA_SIZE)
 		return -EIO;
 
 	if (!test_bit((mvif->qos_map[path->mtk_wdma.tid >> 2] + AMPDU_ADDBA_SUCC_SHFT),

@@ -440,7 +440,7 @@ static void mt7915_show_station_tx_airtime(struct work_struct *work){
 
 	rcu_read_lock();
 	for (idx = 1; (idx < dev->vow_cfg.vow_show_sta) &&
-	     (idx < MT7915_WTBL_STA); idx++) {
+	     (idx < MT7915_WTBL_STA_SIZE); idx++) {
 		if (idx >= ARRAY_SIZE(dev->mt76.wcid))
 			return;
 
@@ -527,7 +527,7 @@ static int mt7915_show_vow_sta_conf(struct mt7915_dev *dev, u32 val)
 	u32 i;
 	u8 q;
 
-	if (val > 0 && val < MT7915_WTBL_STA) {
+	if (val > 0 && val < MT7915_WTBL_STA_SIZE) {
 		wcid = rcu_dereference(dev->mt76.wcid[val]);
 		if (!wcid || !wcid->sta)
 			return 0;
@@ -550,7 +550,7 @@ static int mt7915_show_vow_sta_conf(struct mt7915_dev *dev, u32 val)
 			 (dev->vow_cfg.vow_sta_dwrr_quantum[q] << 8), q);
 	}
 	else{
-		for (i = 1; i < MT7915_WTBL_STA; i++) {
+		for (i = 1; i < MT7915_WTBL_STA_SIZE; i++) {
 			wcid = rcu_dereference(dev->mt76.wcid[i]);
 			if (!wcid || !wcid->sta)
 				continue;
@@ -636,7 +636,7 @@ mt7915_vow_set(struct file *file, const char __user *user_buf,
 		ret = mt7915_set_vow_show_en(dev, param1);
 	} else if (!strncmp(buf, "vow_show_sta", strlen("vow_show_sta"))) {
 		ret = sscanf(buf, "vow_show_sta=%u", &param1);
-		if (ret != 1 || param1 >= MT7915_WTBL_STA)
+		if (ret != 1 || param1 >= MT7915_WTBL_STA_SIZE)
 			return -EINVAL;
 
 		ret = mt7915_set_vow_show_sta(dev, param1);
@@ -644,7 +644,7 @@ mt7915_vow_set(struct file *file, const char __user *user_buf,
 		ret = mt7915_set_show_vow_info(dev);
 	else if (!strncmp(buf, "show_vow_sta_conf", strlen("show_vow_sta_conf"))) {
 		ret = sscanf(buf, "show_vow_sta_conf=%u", &param1);
-		if (ret != 1 || param1 >= MT7915_WTBL_STA)
+		if (ret != 1 || param1 >= MT7915_WTBL_STA_SIZE)
 			return -EINVAL;
 
 		ret = mt7915_show_vow_sta_conf(dev, param1);
