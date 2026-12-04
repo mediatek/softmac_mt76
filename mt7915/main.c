@@ -799,9 +799,11 @@ mt7915_post_channel_switch(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 	struct cfg80211_chan_def *chandef = &phy->mt76->chandef;
 	int ret;
 
-	ret = mt7915_mcu_rdd_resume_tx(phy);
+	ret = mt7915_mcu_update_bss_rfch(phy, vif);
 	if (ret)
 		goto out;
+
+	ieee80211_iterate_stations_mtx(hw, mt7915_mcu_update_sta_rec_bw, vif);
 
 	ret = cfg80211_chandef_dfs_required(hw->wiphy, chandef, NL80211_IFTYPE_AP);
 	if (ret <= 0)

@@ -734,6 +734,8 @@ int mt7915_mcu_add_dev_info(struct mt7915_phy *phy,
 			    struct ieee80211_vif *vif, bool enable);
 int mt7915_mcu_add_bss_info(struct mt7915_phy *phy,
 			    struct ieee80211_vif *vif, int enable);
+int mt7915_mcu_update_bss_rfch(struct mt7915_phy *phy,
+			       struct ieee80211_vif *vif);
 int __mt7915_mcu_add_sta(struct mt7915_dev *dev, struct ieee80211_vif *vif,
 			 struct ieee80211_sta *sta, struct mt76_wcid *wcid,
 			 int conn_state, bool newly);
@@ -743,6 +745,7 @@ mt7915_mcu_add_sta(struct mt7915_dev *dev, struct ieee80211_vif *vif,
 {
 	return __mt7915_mcu_add_sta(dev, vif, sta, NULL, conn_state, newly);
 }
+void mt7915_mcu_update_sta_rec_bw(void *data, struct ieee80211_sta *sta);
 
 int mt7915_mcu_add_tx_ba(struct mt7915_dev *dev,
 			 struct ieee80211_ampdu_params *params,

@@ -890,6 +890,24 @@ out:
 				     MCU_EXT_CMD(BSS_INFO_UPDATE), true);
 }
 
+int mt7915_mcu_update_bss_rfch(struct mt7915_phy *phy,
+			       struct ieee80211_vif *vif)
+{
+	struct mt7915_vif *mvif = (struct mt7915_vif *)vif->drv_priv;
+	struct mt7915_dev *dev = phy->dev;
+	struct sk_buff *skb;
+
+	skb = __mt76_connac_mcu_alloc_sta_req(&dev->mt76, &mvif->mt76, NULL,
+					      MT7915_BSS_UPDATE_MAX_SIZE);
+	if (IS_ERR(skb))
+		return PTR_ERR(skb);
+
+	mt7915_mcu_bss_rfch_tlv(skb, vif, phy);
+
+	return mt76_mcu_skb_send_msg(&dev->mt76, skb,
+				     MCU_EXT_CMD(BSS_INFO_UPDATE), true);
+}
+
 /** starec & wtbl **/
 int mt7915_mcu_add_tx_ba(struct mt7915_dev *dev,
 			 struct ieee80211_ampdu_params *params,
@@ -1945,6 +1963,30 @@ out:
 
 	return mt76_mcu_skb_send_msg(&dev->mt76, skb,
 				     MCU_EXT_CMD(STA_REC_UPDATE), true);
+}
+
+void mt7915_mcu_update_sta_rec_bw(void *data, struct ieee80211_sta *sta)
+{
+	struct ieee80211_vif *vif = (struct ieee80211_vif *)data;
+	struct mt7915_vif *mvif = (struct mt7915_vif *)vif->drv_priv;
+	struct mt7915_sta *msta = (struct mt7915_sta *)sta->drv_priv;
+	struct mt7915_dev *dev = mvif->phy->dev;
+	struct sk_buff *skb;
+
+	if (mvif != msta->vif)
+		return;
+
+	skb = mt76_connac_mcu_alloc_sta_req(&dev->mt76, &mvif->mt76, &msta->wcid);
+	if (IS_ERR(skb)) {
+		dev_err(dev->mt76.dev, "Failed to allocate sta req\n");
+		return;
+	}
+
+	mt7915_mcu_sta_bfer_tlv(dev, skb, vif, sta);
+	mt7915_mcu_sta_rate_ctrl_tlv(skb, dev, vif, sta);
+
+	mt76_mcu_skb_send_msg(&dev->mt76, skb,
+			      MCU_EXT_CMD(STA_REC_UPDATE), true);
 }
 
 int mt7915_mcu_wed_enable_rx_stats(struct mt7915_dev *dev)
