@@ -127,6 +127,15 @@ mt7999_eeprom_check_or_use_default(struct mt7999_dev *dev)
 		goto out;
 	}
 
+	/* Validate default bin's FEM type and abort probing if mismatched
+	 * to prevent invalid usage.
+	 */
+	if (!mt7999_eeprom_variant_fem_valid(dev, fw->data)) {
+		dev_err(dev->mt76.dev, "Invalid default bin FEM type\n");
+		ret = -EINVAL;
+		goto out;
+	}
+
 	if (dev->eeprom_mode == EEPROM_MODE_FLASH ||
 	    dev->eeprom_mode == EEPROM_MODE_BIN) {
 		u8 eep_ver, cur_eep_ver;
@@ -141,15 +150,6 @@ mt7999_eeprom_check_or_use_default(struct mt7999_dev *dev)
 	if (dev->eeprom_mode != EEPROM_MODE_DEFAULT_BIN &&
 	    mt7999_eeprom_variant_valid(dev, fw->data))
 		goto out;
-
-	/* Validate default bin's FEM type and abort probing if mismatched
-	 * to prevent invalid usage.
-	 */
-	if (!mt7999_eeprom_variant_fem_valid(dev, fw->data)) {
-		dev_err(dev->mt76.dev, "Invalid default bin FEM type\n");
-		ret = -EINVAL;
-		goto out;
-	}
 
 	memcpy(eeprom, fw->data, MT7999_EEPROM_SIZE);
 	dev->eeprom_mode = EEPROM_MODE_DEFAULT_BIN;
