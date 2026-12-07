@@ -71,6 +71,8 @@ enum mt7915_eeprom_field {
 
 #define MT_EE_ADIE1_BASE_7896			0x1000
 
+#define MT_EE_ADIE1_MT7976C_OFFSET		0x270
+
 enum mt7915_adie_sku {
 	MT7976_ONE_ADIE_DBDC = 0x7,
 	MT7975_ONE_ADIE	= 0x8,

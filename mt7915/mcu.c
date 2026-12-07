@@ -3075,7 +3075,6 @@ int mt7915_mcu_set_chan_info(struct mt7915_phy *phy, int cmd)
 
 static int mt7915_mcu_eeprom_rebinding(struct mt7915_dev *dev, u16 base)
 {
-#define MT_EE_ADIE1_MT7976C_OFFSET	0x270
 #define MT_EE_ADIE1_E3_OFFSET		0x271
 	u16 offset = MT_EE_ADIE1_MT7976C_OFFSET;
 	u8 *eeprom = dev->mt76.eeprom.data;

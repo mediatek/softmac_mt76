@@ -106,9 +106,19 @@ const char *mt7915_eeprom_name(struct mt7915_dev *dev)
 	case 0x7915:
 		return dev->dbdc_support ?
 		       MT7915_EEPROM_DEFAULT_DBDC : MT7915_EEPROM_DEFAULT;
-	case 0x7981:
-		/* mt7981 only supports mt7976 and only in DBDC mode */
+	case 0x7981: {
+		u32 offs = MT_EE_ADIE1_MT7976C_OFFSET;
+		u8 buf[MT7915_EEPROM_BLOCK_SIZE];
+
+		memset(buf, 0, MT7915_EEPROM_BLOCK_SIZE);
+		if (mt7915_mcu_get_eeprom(dev, offs, buf))
+			return MT7981_EEPROM_MT7976_DEFAULT_DBDC;
+
+		/* 7976C for iFEM */
+		if (buf[offs % MT7915_EEPROM_BLOCK_SIZE] == 0xc)
+			return MT7981_EEPROM_MT7976_DEFAULT_DBDC_INT;
 		return MT7981_EEPROM_MT7976_DEFAULT_DBDC;
+	}
 	case 0x7986:
 		switch (mt7915_check_adie(dev, true)) {
 		case MT7976_ONE_ADIE_DBDC:
