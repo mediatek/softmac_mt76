@@ -27,6 +27,14 @@
 					FIELD_PREP(KEYTBL_IDX2BASE_KEY, _key) | \
 					FIELD_PREP(KEYTBL_IDX2BASE_DW, _dw))
 
+#ifndef PKG_YEAR
+#define PKG_YEAR 0
+#endif
+
+#ifndef PKG_MONTH
+#define PKG_MONTH 0
+#endif
+
 enum mt7915_wtbl_type {
 	WTBL_TYPE_LMAC,		/* WTBL in LMAC */
 	WTBL_TYPE_UMAC,		/* WTBL in UMAC */
@@ -3131,7 +3139,7 @@ static int mt7915_dump_version(struct seq_file *s, void *data)
 	struct mt76_dev *mdev = NULL;
 	int i;
 
-	seq_printf(s, "Version: 2.2.24.7\n");
+	seq_printf(s, "Version: 4.4.%02d.%02d\n", PKG_YEAR, PKG_MONTH);
 
 	if (!test_bit(MT76_STATE_MCU_RUNNING, &dev->mphy.state))
 		return 0;
